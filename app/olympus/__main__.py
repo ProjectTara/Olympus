@@ -22,12 +22,18 @@ def main() -> int:
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
+    from .media.backend import default_backend
+    from .notch.window import NotchWindow
     from .ui.tray import TrayApp
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setQuitOnLastWindowClosed(False)
-    tray = TrayApp(app, layout, config)  # noqa: F841 (harus tetap hidup)
+
+    notch = NotchWindow(default_backend(), behavior=config["perilaku_notch"])
+    notch.enabled = config["notch_aktif"]
+    notch.start()
+    tray = TrayApp(app, layout, config, notch)  # noqa: F841 (harus tetap hidup)
 
     if os.environ.get("OLYMPUS_SMOKE_TEST"):
         # Dipakai CI: pastikan UI bisa dibuat, tandai sehat, lalu keluar.
@@ -35,6 +41,7 @@ def main() -> int:
         QTimer.singleShot(1000, lambda: app.exit(0))
 
     rc = app.exec()
+    notch.shutdown()
     log.info("%s %s keluar dengan kode %s", APP_NAME, VERSION, rc)
     return rc
 

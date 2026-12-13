@@ -6,6 +6,12 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 ## [Belum dirilis]
 
 ### Ditambahkan
+- Notch kecil di tengah atas layar dengan sampul dan equalizer, dan kartu media saat
+  di-hover/diklik (judul, artis, sumber, progres, mundur / putar-jeda / maju) lewat Windows SMTC.
+- Mode Mengalah: notch jadi garis 4 px yang klik-tembus saat jendela aktif menyentuh
+  area notch, zona panas di tepi atas, dan sembunyi otomatis saat layar penuh.
+- Menu tray: Tampilkan notch dan Perilaku notch (Mengalah / Selalu di atas).
+- Installer pratinjau menulis `state/pending`, jadi pasang di atas versi lama tetap bisa rollback.
 - Boot (`boot/boot.pyw`): memasang versi pending secara atomik, mencoba ulang sekali,
   lalu rollback ke versi sebelumnya kalau versi baru gagal dua kali sebelum sehat.
 - Peluncur (`olympus_launcher`):

@@ -5,7 +5,7 @@ Hasil di build/Olympus/:
     Olympus.cmd                      pemicu untuk versi portable
     runtimes/base/                   Python embeddable + dependensi + RUNTIME_ID
     versions/<versi>/                isi commit saat ini (git archive HEAD)
-    state/current                    penunjuk versi awal
+    state/current, state/pending     penunjuk versi awal
 
 Pemakaian (dari akar repo, dengan Python 3.12 64-bit yang sama ABI-nya):
     python packaging/build_preview.py --version v0.1.0
@@ -99,6 +99,10 @@ def build(version: str) -> Path:
     (BUILD / "Olympus.cmd").write_text(LAUNCH_CMD, newline="\r\n")
     (BUILD / "state").mkdir()
     (BUILD / "state" / "current").write_text(version + "\n")
+    # Installer menulis "pending" (selalu) dan "current" (hanya instalasi pertama).
+    # Saat memasang di atas versi lama, boot memasang pending dan menyimpan versi
+    # lama sebagai "previous", jadi rollback tetap mungkin.
+    (BUILD / "state" / "pending").write_text(version + "\n")
     log(f"selesai: {BUILD} (runtime {runtime_id}, versi {version})")
     return BUILD
 

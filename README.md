@@ -3,21 +3,43 @@
 Notch (seperti MacBook) dan taskbar pengganti untuk Windows. Berjalan tanpa hak admin,
 di folder pengguna, dan diperbarui lewat Git ke tag rilis yang ditandatangani.
 
-> **Status: tahap 1 dari 4.** Isinya boot, peluncur, update lewat Git, rollback, dan tes.
-> Aplikasinya masih placeholder: ikon tray dengan menu **Cek update**.
-> Notch dan taskbar dibangun di tahap 2 dan 3.
+> **Status: tahap 2 dari 4.** Sudah ada boot, peluncur, update lewat Git, rollback,
+> notch kecil dengan kartu media (Windows SMTC), dan mode Mengalah.
+> Notch besar bertab dan taskbar dibangun di tahap 3.
 
 ## Installer pratinjau
 
 Setiap push ke `main` membuat prerelease **pratinjau** di halaman
 [Releases](https://github.com/ProjectTara/Olympus/releases/tag/pratinjau):
 
-- `Olympus-Setup-v0.1.0-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
-- `Olympus-portable-v0.1.0-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
+- `Olympus-Setup-v0.2.0-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
+- `Olympus-portable-v0.2.0-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
 - `SHA256SUMS.txt`: hash untuk mencocokkan unduhan.
 
 Ini bukan rilis resmi. Exe belum ditandatangani, dan update dari GitHub ditolak sampai
 kunci rilis asli ditambahkan di tahap 4. Versi pratinjau perlu dipasang ulang setelah itu.
+Memasang pratinjau baru di atas yang lama aman: versi lama disimpan untuk rollback.
+
+## Notch (tahap 2)
+
+- **Notch kecil** di tengah atas layar utama: sampul dan equalizer saat ada media.
+- **Kartu media**: arahkan kursor ke notch (atau klik). Isinya judul, artis, sumber
+  (Spotify, Chrome, Edge, dll.), progres, dan tombol mundur / putar-jeda / maju.
+  Sumbernya SMTC, sama dengan panel media bawaan Windows.
+- **Mode Mengalah** (bawaan): kalau jendela aktif menyentuh area notch (mis. browser
+  dimaksimalkan), notch jadi garis 4 px dan klik tembus ke tab di bawahnya. Diamkan
+  kursor di tepi atas tengah ±0,3 detik untuk memunculkannya sementara.
+- **Layar penuh** (F11, video, presentasi): notch disembunyikan.
+- Menu tray: **Tampilkan notch** dan **Perilaku notch** (Mengalah / Selalu di atas).
+
+Uji manual setelah memasang:
+1. Putar lagu di Spotify atau video YouTube. Notch menampilkan sampul dan equalizer.
+2. Arahkan kursor ke notch. Kartu media terbuka; coba putar/jeda dan maju.
+3. Maksimalkan browser. Notch jadi garis tipis dan tab di tengah atas bisa diklik.
+4. Diamkan kursor di tepi atas tengah. Notch muncul; gerakkan kursor menjauh, notch kembali jadi garis.
+5. Tekan F11 di browser. Notch hilang; tekan F11 lagi, notch kembali.
+
+Gambar keadaan notch tanpa Windows: `QT_QPA_PLATFORM=offscreen python scripts/render_notch.py keluaran/`.
 
 ## Cara kerja singkat
 
@@ -130,7 +152,7 @@ Untuk mengulang dari awal: `python scripts\dev_trial.py setup --ulang`.
 ## Rencana tahap berikutnya
 
 1. **Tahap 1 (selesai):** boot, peluncur, update lewat Git, rollback, tes.
-2. **Tahap 2:** notch kecil dan kontrol media (Windows SMTC).
+2. **Tahap 2 (selesai):** notch kecil, kartu media (Windows SMTC), mode Mengalah.
 3. **Tahap 3:** notch besar dengan tab, dan taskbar tiga pulau.
 4. **Tahap 4:** CI rilis, `scripts/release.py`, kunci asli, runtime, `Olympus-Setup.exe`,
    dan `Olympus-portable.zip`.

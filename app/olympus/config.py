@@ -16,7 +16,20 @@ log = logging.getLogger("olympus.config")
 DEFAULTS: dict = {
     "cek_update_otomatis": True,
     "interval_cek_jam": 6,
+    "notch_aktif": True,
+    "perilaku_notch": "mengalah",
 }
+
+# Nilai yang diizinkan untuk pengaturan berbentuk pilihan.
+CHOICES: dict[str, tuple] = {
+    "perilaku_notch": ("mengalah", "selalu_di_atas"),
+}
+
+
+def _valid(key, value) -> bool:
+    if type(value) is not type(DEFAULTS[key]):
+        return False
+    return key not in CHOICES or value in CHOICES[key]
 
 
 class Config:
@@ -36,7 +49,7 @@ class Config:
             return self
         for key, default in DEFAULTS.items():
             value = data.get(key, default)
-            if type(value) is type(default):
+            if _valid(key, value):
                 self.values[key] = value
             else:
                 log.warning("nilai '%s' tidak sah; memakai bawaan", key)
@@ -49,6 +62,6 @@ class Config:
         return self.values[key]
 
     def __setitem__(self, key, value):
-        if key not in DEFAULTS or type(value) is not type(DEFAULTS[key]):
-            raise KeyError(f"pengaturan tidak dikenal atau tipe salah: {key}")
+        if key not in DEFAULTS or not _valid(key, value):
+            raise KeyError(f"pengaturan tidak dikenal atau nilai salah: {key}")
         self.values[key] = value

@@ -70,3 +70,13 @@ def test_gui_smoke(tmp_path):
     assert r.returncode == 0, r.stderr
     assert json.loads((tmp_path / "state" / "health.json").read_text())["healthy"] is True
     assert "keluar dengan kode 0" in (tmp_path / "logs" / "olympus.log").read_text()
+
+
+def test_config_choice_validation(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"perilaku_notch": "terbang"}))
+    assert Config(p).load()["perilaku_notch"] == "mengalah"
+    c = Config(p)
+    c["perilaku_notch"] = "selalu_di_atas"
+    with pytest.raises(KeyError):
+        c["perilaku_notch"] = "terbang"

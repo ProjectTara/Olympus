@@ -36,10 +36,16 @@ WelcomeLabel2=Ini akan memasang Olympus {#AppVersion} (pratinjau) ke folder peng
 Name: "startup"; Description: "Jalankan Olympus saat masuk Windows"; Flags: unchecked
 Name: "desktopicon"; Description: "Buat ikon di desktop"; Flags: unchecked
 
+[InstallDelete]
+; Runtime lama dihapus dulu supaya tidak ada sisa paket versi sebelumnya.
+Type: filesandordirs; Name: "{app}\runtimes\base"
+
 [Files]
-Source: "..\build\Olympus\*"; DestDir: "{app}"; Excludes: "state\current"; Flags: recursesubdirs createallsubdirs ignoreversion
-; Penunjuk versi hanya ditulis kalau belum ada, supaya pasang ulang tidak menurunkan versi.
+Source: "..\build\Olympus\*"; DestDir: "{app}"; Excludes: "state\current,state\pending"; Flags: recursesubdirs createallsubdirs ignoreversion
+; "current" hanya untuk instalasi pertama. "pending" selalu ditulis: boot memasangnya
+; dan menyimpan versi lama sebagai "previous" untuk rollback.
 Source: "..\build\Olympus\state\current"; DestDir: "{app}\state"; Flags: onlyifdoesntexist
+Source: "..\build\Olympus\state\pending"; DestDir: "{app}\state"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"

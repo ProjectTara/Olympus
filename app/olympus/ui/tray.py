@@ -8,7 +8,7 @@ import logging
 import threading
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Qt
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
@@ -43,8 +43,8 @@ class _Bridge(QObject):
 
 
 class TrayApp:
-    def __init__(self, app: QApplication, layout: Layout, config):
-        self.app, self.layout, self.config = app, layout, config
+    def __init__(self, app: QApplication, layout: Layout, config, notch=None):
+        self.app, self.layout, self.config, self.notch = app, layout, config, notch
         self.busy = False
         self.bridge = _Bridge()
         self.bridge.checked.connect(self._on_checked)
@@ -55,6 +55,9 @@ class TrayApp:
         title.setEnabled(False)
         self.menu.addAction(title)
         self.menu.addSeparator()
+        if self.notch is not None:
+            self._build_notch_menu()
+            self.menu.addSeparator()
         self.act_check = self.menu.addAction("Cek update")
         self.act_check.triggered.connect(lambda: self.check(manual=True))
         self.menu.addAction("Buka folder log").triggered.connect(self.open_logs)
@@ -82,6 +85,32 @@ class TrayApp:
             self.timer.setInterval(self.config["interval_cek_jam"] * 3600 * 1000)
             self.timer.timeout.connect(lambda: self.check(manual=False))
             self.timer.start()
+
+    # ------------------------------------------------------------ notch
+    def _build_notch_menu(self):
+        show = self.menu.addAction("Tampilkan notch")
+        show.setCheckable(True)
+        show.setChecked(self.config["notch_aktif"])
+        show.toggled.connect(self._toggle_notch)
+        sub = self.menu.addMenu("Perilaku notch")
+        group = QActionGroup(sub)
+        for value, label in (("mengalah", "Mengalah ke jendela (disarankan)"),
+                             ("selalu_di_atas", "Selalu di atas")):
+            act = sub.addAction(label)
+            act.setCheckable(True)
+            act.setChecked(self.config["perilaku_notch"] == value)
+            act.triggered.connect(lambda _=False, v=value: self._set_behavior(v))
+            group.addAction(act)
+
+    def _toggle_notch(self, on: bool):
+        self.config["notch_aktif"] = on
+        self.config.save()
+        self.notch.set_enabled(on)
+
+    def _set_behavior(self, value: str):
+        self.config["perilaku_notch"] = value
+        self.config.save()
+        self.notch.set_behavior(value)
 
     # ------------------------------------------------------------ health
     def mark_healthy(self):
