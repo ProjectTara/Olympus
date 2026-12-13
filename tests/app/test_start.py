@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 import pytest
 
@@ -186,3 +187,49 @@ def test_no_untranslated_message_boxes():
     bad = [str(p.relative_to(root)) for p in root.rglob("*.py")
            if p.name != "dialogs.py" and "QMessageBox" in p.read_text(encoding="utf-8")]
     assert bad == []
+
+
+def test_visible_thickness():
+    from olympus.shell.winapi import visible_thickness
+    mon = (0, 0, 1920, 1080)
+    assert visible_thickness((0, 1032, 1920, 1080), mon) == 48     # taskbar bawah terlihat
+    assert visible_thickness((0, 1078, 1920, 1126), mon) == 2      # autohide menciut
+    assert visible_thickness((0, 1080, 1920, 1128), mon) == 0
+    assert visible_thickness((1920, 1032, 3840, 1080), mon) == 0   # monitor lain
+
+
+@pytest.mark.gui
+def test_bitmap_bytes_to_image(qapp_start):
+    from olympus.shell.shellicon import hbitmap_bytes_to_image, shell_image
+    from PySide6.QtGui import QImage
+    img = hbitmap_bytes_to_image(bytes([10, 20, 30, 255]) * 4, 2, 2)
+    assert img.format() == QImage.Format_ARGB32_Premultiplied and img.pixelColor(0, 0).red() == 30
+    opaque = hbitmap_bytes_to_image(bytes([10, 20, 30, 0]) * 4, 2, 2)   # tanpa alfa
+    assert opaque.format() == QImage.Format_RGB32 and opaque.pixelColor(1, 1).alpha() == 255
+    if sys.platform == "win32":                                          # ikon shell asli
+        real = shell_image(os.path.join(os.environ["WINDIR"], "explorer.exe"), 48)
+        assert real is not None and real.width() >= 16
+    else:
+        assert shell_image("shell:AppsFolder\\x!App") is None
+
+
+@pytest.mark.gui
+def test_start_panel_icons_load_lazily(qapp_start, tmp_path):
+    from PySide6.QtCore import QPoint
+    from olympus.shell.startmenu import AppCatalog, StartPanel
+    for i in range(30):
+        (tmp_path / f"Aplikasi {i:02}.lnk").write_text("")
+    catalog = AppCatalog(shortcut_dirs=[tmp_path], store_loader=lambda: [])
+    panel = StartPanel(catalog, api=None, launcher=lambda a: None)
+    panel.open_at(QPoint(100, 900), qapp_start.primaryScreen())
+    assert panel.list.count() == 30 and len(panel._pending) == 30     # tampil dulu, ikon menyusul
+    left = panel.load_pending_icons(8)
+    assert left == 22
+    while panel.load_pending_icons():
+        pass
+    assert not panel._pending and len(panel._icons) == 30
+    assert all(not panel.list.item(i).icon().isNull() for i in range(30))
+    panel.search.setText("aplikasi 0")                               # sudah di cache: tanpa antrean
+    assert panel.list.count() == 10 and not panel._pending
+    panel.hide()
+    panel.deleteLater()

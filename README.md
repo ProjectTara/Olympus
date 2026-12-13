@@ -63,7 +63,7 @@ Memasang pratinjau baru di atas yang lama aman: versi lama disimpan untuk rollba
 Mati secara bawaan. Nyalakan lewat klik kanan notch → **Ganti taskbar Windows (beta)**.
 
 - **Kiri:** Mulai dan Cari membuka **Menu Mulai Olympus**: ketik untuk mencari, semua aplikasi
-  (Start Menu + aplikasi Store), Pengaturan, Kunci, dan menu Daya (Keluar akun, Mulai ulang, Matikan).
+  (Start Menu + aplikasi Store, dengan ikon aslinya), Pengaturan, Kunci, dan menu Daya (Keluar akun, Mulai ulang, Matikan).
   Start Windows asli tidak dipakai karena selalu memunculkan taskbar asli; tetap tersedia
   lewat klik kanan tombol Mulai. Tombol **Win di keyboard** tetap membuka Start Windows,
   kecuali opsi **Tombol Win membuka Menu Mulai Olympus** dinyalakan (mati secara bawaan:
@@ -75,8 +75,8 @@ Mati secara bawaan. Nyalakan lewat klik kanan notch → **Ganti taskbar Windows 
   Klik: buka / pindah / minimalkan. Banyak jendela: muncul pratinjau (thumbnail DWM).
   Arahkan kursor sebentar untuk pratinjau. Klik kanan: Sematkan / Lepas sematan / Buka jendela
   baru / Tutup. Klik tengah: jendela baru.
-- **Kanan:** `^` memunculkan taskbar asli monitor utama sementara dan membuka ikon
-  tersembunyinya (ikon tray Teams, VPN, antivirus hanya ada di sana, juga saat diklik dari
+- **Kanan:** `^` memunculkan taskbar asli monitor utama sementara (menimpa pulau, jendela
+  tidak bergeser) dan membuka ikon tersembunyinya (ikon tray Teams, VPN, antivirus hanya ada di sana, juga saat diklik dari
   monitor lain). Kembali sendiri 20 detik setelah kursor meninggalkan taskbar/panel ikon, atau
   klik `^` lagi. Kalau "selalu tampilkan semua ikon" aktif di Windows, panel tidak dibuka
   otomatis (Enter bisa membuka aplikasi lain);

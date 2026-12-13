@@ -60,6 +60,10 @@ class FakeApi:
 
     over_shell = False
     overflow_ok = True
+    revealed = True
+
+    def native_taskbar_revealed(self):
+        return self.revealed
 
     def focus_tray(self):
         self.calls.append(("focus_tray",))
@@ -99,10 +103,13 @@ def test_take_over_and_release_restore_user_setting(tmp_path):
     assert api.visible is False
     tb.peek(True)
     tb.ensure_hidden()
-    assert api.visible is True and api.autohide is False   # diintip: tampil penuh
+    assert api.visible is True and api.autohide is True    # diintip: autohide tidak diubah
+    tb.force_reveal()                                       # cadangan kalau Win+B gagal
+    assert api.autohide is False and tb.forced
     tb.peek(False)
-    assert api.visible is False and api.autohide is True
-    tb.release()
+    assert api.visible is False and api.autohide is True and not tb.forced
+    tb.peek(True)
+    tb.release()                                            # keluar saat diintip
     assert api.autohide is False and api.visible is True
     assert not (tmp_path / "taskbar.json").exists()
 
@@ -274,7 +281,7 @@ def test_shell_manager_toggle_and_emergency(qapp_shell, tmp_path):
     from olympus.shell import manager as mgr
     w = next(iter(m.windows.values()))
     w.peek_requested.emit()
-    assert m.peeking and w.peeking and api.visible and api.autohide is False
+    assert m.peeking and w.peeking and api.visible and api.autohide is True   # tanpa lompatan
     assert ("focus_tray",) in api.calls
     api.over_shell = True
     for _ in range(100):
@@ -288,9 +295,25 @@ def test_shell_manager_toggle_and_emergency(qapp_shell, tmp_path):
     assert ("overflow", True) not in api.calls
     w.peek_requested.emit()
     m._open_overflow()
-    assert api.calls[-1] == ("overflow", True)
+    assert api.calls[-1] == ("overflow", True) and api.autohide is True
     w.peek_requested.emit()                            # klik kedua: selesai
     assert not m.peeking
+    # Win+B tidak menaikkan taskbar: cadangan matikan autohide, lalu coba sekali lagi
+    api.revealed = False
+    w.peek_requested.emit()
+    m._open_overflow()
+    assert m.taskbar.forced and api.autohide is False
+    assert api.calls[-1] == ("focus_tray",)
+    m._open_overflow(retried=True)
+    assert api.calls[-1] == ("overflow", True)
+    w.peek_requested.emit()
+    assert api.autohide is True and not m.taskbar.forced
+    # taskbar autohide turun sendiri (fokus pindah): status ^ ikut selesai setelah masa tenggang
+    w.peek_requested.emit()
+    m._peek_started -= mgr.PEEK_GRACE_S + 1
+    m._on_peek_tick()
+    assert not m.peeking and not w.peeking
+    api.revealed = True
     # opsi tombol Win (hook hanya dipasang di Windows)
     cfg["tombol_win_mulai"] = True
     m.apply_winkey()
@@ -370,3 +393,14 @@ def test_islands_on_every_monitor(tmp_path):
     assert out["semua"] == [["Laptop", 1080, 1920, True], ["Monitor2", 1240, 2560, False]]
     assert out["utama"] == [["Laptop", 1920]]
     assert out["peek"] == [["Laptop", True], ["Monitor2", True]]
+
+
+def test_release_during_forced_peek_restores_users_autohide(tmp_path):
+    api = FakeApi(autohide=True)                 # pengguna memang memakai autohide
+    tb = NativeTaskbar(tmp_path, api)
+    tb.take_over()
+    tb.peek(True)
+    tb.force_reveal()
+    assert api.autohide is False
+    tb.release()                                 # keluar/crash-pulih saat cadangan aktif
+    assert api.autohide is True and api.visible is True

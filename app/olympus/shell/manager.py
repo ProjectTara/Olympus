@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QCursor, QGuiApplication
@@ -27,6 +28,7 @@ log = logging.getLogger("olympus.shell")
 PEEK_SECONDS = 20          # taskbar asli kembali tersembunyi setelah ini...
 PEEK_TICK_MS = 500         # ...dihitung hanya selama kursor TIDAK di taskbar/panel ikon
 OVERFLOW_DELAY_MS = 450    # jeda Win+B (fokus tray) lalu Enter (buka ikon tersembunyi)
+PEEK_GRACE_S = 1.5         # waktu taskbar autohide untuk naik sebelum dicek
 
 
 class ShellManager(QObject):
@@ -47,6 +49,7 @@ class ShellManager(QObject):
         self._guard.timeout.connect(self.taskbar.ensure_hidden)
         self.peeking = False
         self.peek_left = 0.0
+        self._peek_started = 0.0
         self._peek_tick = QTimer(self, interval=PEEK_TICK_MS)
         self._peek_tick.timeout.connect(self._on_peek_tick)
         self._rebuild_soon = QTimer(self, singleShot=True, interval=500)
@@ -120,6 +123,7 @@ class ShellManager(QObject):
             w.set_peek_visual(on)
         if on:
             self.peek_left = PEEK_SECONDS
+            self._peek_started = time.monotonic()
             self._peek_tick.start()
             self.api.focus_tray()
             QTimer.singleShot(OVERFLOW_DELAY_MS, self._open_overflow)
@@ -129,13 +133,26 @@ class ShellManager(QObject):
         else:
             self._peek_tick.stop()
 
-    def _open_overflow(self):
-        if self.peeking and not self.api.open_overflow_if_safe():
+    def _open_overflow(self, retried: bool = False):
+        if not self.peeking:
+            return
+        if not self.api.native_taskbar_revealed() and not retried:
+            # Win+B tidak menaikkan taskbar autohide (versi/pengaturan Windows tertentu):
+            # pakai cara pasti, dengan efek samping jendela bergeser sementara.
+            self.taskbar.force_reveal()
+            self.api.focus_tray()
+            QTimer.singleShot(OVERFLOW_DELAY_MS, lambda: self._open_overflow(retried=True))
+            return
+        if not self.api.open_overflow_if_safe():
             log.info("panel ikon tersembunyi tidak dibuka otomatis (fokus/tombol tidak ada)")
 
     def _on_peek_tick(self):
         if self.api.cursor_over_shell():
             self.peek_left = PEEK_SECONDS      # sedang dipakai: hitung ulang dari awal
+            return
+        if (not self.taskbar.forced and time.monotonic() - self._peek_started > PEEK_GRACE_S
+                and not self.api.native_taskbar_revealed()):
+            self.set_peek(False)               # taskbar autohide sudah turun sendiri: selesai
             return
         self.peek_left -= PEEK_TICK_MS / 1000
         if self.peek_left <= 0:

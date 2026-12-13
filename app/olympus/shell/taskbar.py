@@ -33,6 +33,7 @@ class NativeTaskbar:
         self.primary_only = primary_only   # False: taskbar di monitor lain juga disembunyikan
         self.active = False
         self.peeking = False
+        self.forced = False
 
     @property
     def _file(self) -> Path | None:
@@ -57,6 +58,7 @@ class NativeTaskbar:
         self.api.set_native_taskbar_visible(False, primary_only=self.primary_only)
         self.active = True
         self.peeking = False
+        self.forced = False
         log.info("taskbar asli disembunyikan (autohide asli: %s)", original)
 
     def ensure_hidden(self):
@@ -65,25 +67,39 @@ class NativeTaskbar:
             self.api.set_native_taskbar_visible(False, primary_only=self.primary_only)
 
     def peek(self, on: bool):
-        """Tampilkan taskbar asli sementara (tombol ^) untuk ikon tray aplikasi lain.
-
-        Autohide dimatikan sementara: kalau tidak, taskbar yang "ditampilkan" tetap
-        tersembunyi di tepi bawah dan tombol ^ terlihat tidak melakukan apa-apa.
-        """
+        """Tampilkan taskbar asli monitor utama sementara (tombol ^) untuk ikon tray aplikasi
+        lain. Autohide TIDAK diubah: taskbar naik karena Win+B memberinya fokus, menimpa
+        pulau sebentar tanpa mengubah ruang layar (jendela tidak bergeser). Kalau cara itu
+        gagal, ShellManager memanggil force_reveal()."""
         if not self.active or on == self.peeking:
             return
         self.peeking = on
-        self.api.set_autohide(not on)
-        # Hanya taskbar monitor utama: di sanalah ikon tray aplikasi lain berada.
-        self.api.set_native_taskbar_visible(on, primary_only=True)
+        if on:
+            self.api.set_native_taskbar_visible(True, primary_only=True)
+            return
+        if self.forced:
+            self.api.set_autohide(True)
+            self.forced = False
+        self.api.set_native_taskbar_visible(False, primary_only=True)
+
+    def force_reveal(self):
+        """Cadangan: matikan autohide sementara. Taskbar pasti terlihat, tetapi Windows
+        mengatur ulang ruang layar (jendela yang dimaksimalkan bergeser ~48 px)."""
+        if self.active and self.peeking and not self.forced:
+            self.forced = True
+            self.api.set_autohide(False)
+            self.api.set_native_taskbar_visible(True, primary_only=True)
+            log.info("taskbar asli tidak naik lewat Win+B; autohide dimatikan sementara")
 
     def release(self):
         saved = self._read()
         self.api.set_native_taskbar_visible(True, primary_only=False)   # selalu semua monitor
-        if saved is not None and not saved.get("autohide_original", True):
-            self.api.set_autohide(False)
+        original = saved.get("autohide_original") if isinstance(saved, dict) else None
+        if isinstance(original, bool):
+            self.api.set_autohide(original)   # juga "nyala": tombol ^ bisa mematikannya sementara
         if self._file:
             self._file.unlink(missing_ok=True)
         self.active = False
         self.peeking = False
+        self.forced = False
         log.info("taskbar asli dipulihkan")

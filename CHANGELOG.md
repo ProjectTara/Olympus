@@ -5,6 +5,18 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (v0.5.4)
+- Tombol `^` tidak lagi membuat jendela dan pulau melompat 48 px: autohide tidak diubah,
+  taskbar naik karena fokus Win+B dan menimpa pulau sebentar. Kalau taskbar tidak naik
+  (pengaturan/versi Windows tertentu), cadangan lama dipakai otomatis (autohide mati
+  sementara). Status `^` ikut selesai kalau taskbar sudah turun sendiri.
+- Pemulihan taskbar (aplikasi, peluncur, boot, installer) kini mengembalikan autohide ke nilai
+  asli dua arah; dulu pengguna yang memang memakai autohide bisa kehilangan pengaturannya
+  kalau Olympus crash saat `^` aktif.
+- Menu Mulai: aplikasi Store memakai ikon aslinya (shell Windows), bukan huruf.
+- Menu Mulai: daftar langsung tampil, ikon dimuat bertahap (8 per 10 ms) dan disimpan, jadi
+  pembukaan pertama tidak membeku walau aplikasinya ratusan.
+
 ### Diperbaiki (QA v0.5.3)
 - Semua dialog berbahasa Indonesia ("Ya, matikan" / "Batal", "Unduh sekarang" / "Nanti", ...);
   tombol bawaan dialog Daya = Batal. Tes memastikan tidak ada lagi `QMessageBox` standar.

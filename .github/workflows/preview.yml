@@ -20,7 +20,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      PREVIEW_VERSION: v0.5.3
+      PREVIEW_VERSION: v0.5.4
       QT_QPA_PLATFORM: offscreen
     defaults:
       run:

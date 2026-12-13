@@ -90,7 +90,10 @@ def _restore_autohide(state_dir):
         saved = json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         return
-    if sys.platform == "win32" and not saved.get("autohide_original", True):
+    # Selalu tulis nilai asli (nyala atau mati): tombol ^ bisa saja mematikan autohide
+    # sementara saat aplikasi crash, jadi "asli = nyala" juga perlu dipulihkan.
+    original = saved.get("autohide_original") if isinstance(saved, dict) else None
+    if sys.platform == "win32" and isinstance(original, bool):
         import ctypes
         from ctypes import wintypes
 
@@ -104,6 +107,6 @@ def _restore_autohide(state_dir):
         d = APPBARDATA()
         d.cbSize = ctypes.sizeof(d)
         d.hWnd = ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None)
-        d.lParam = 0
-        sh_appbar(10, ctypes.addressof(d))  # ABM_SETSTATE: autohide mati
+        d.lParam = 1 if original else 0     # ABS_AUTOHIDE
+        sh_appbar(10, ctypes.addressof(d))  # ABM_SETSTATE
     path.unlink(missing_ok=True)

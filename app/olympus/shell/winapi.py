@@ -62,6 +62,15 @@ if IS_WINDOWS:
     _WindowFromPoint = _fn(user32, "WindowFromPoint", wt.HWND, wt.POINT)
     _GetAncestor = _fn(user32, "GetAncestor", wt.HWND, wt.HWND, wt.UINT)
     _GetClassNameW = _fn(user32, "GetClassNameW", ctypes.c_int, wt.HWND, wt.LPWSTR, ctypes.c_int)
+    _GetWindowRect = _fn(user32, "GetWindowRect", wt.BOOL, wt.HWND, ctypes.POINTER(wt.RECT))
+    _MonitorFromWindow = _fn(user32, "MonitorFromWindow", wt.HMONITOR, wt.HWND, wt.DWORD)
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT),
+                    ("dwFlags", wt.DWORD)]
+
+    _GetMonitorInfoW = _fn(user32, "GetMonitorInfoW", wt.BOOL, wt.HMONITOR,
+                           ctypes.POINTER(MONITORINFO))
     _RegisterHotKey = _fn(user32, "RegisterHotKey", wt.BOOL, wt.HWND, ctypes.c_int, wt.UINT, wt.UINT)
     _UnregisterHotKey = _fn(user32, "UnregisterHotKey", wt.BOOL, wt.HWND, ctypes.c_int)
     _RegisterWindowMessageW = _fn(user32, "RegisterWindowMessageW", wt.UINT, wt.LPCWSTR)
@@ -297,6 +306,33 @@ def cursor_over_shell() -> bool:
     return is_shell_class(class_name(root or h))
 
 
+def visible_thickness(win: tuple[int, int, int, int], mon: tuple[int, int, int, int]) -> int:
+    """Tebal bagian jendela (l, t, r, b) yang ada di dalam monitor. Taskbar autohide yang
+    sedang menciut hanya menyisakan ~2 px di tepi layar."""
+    l, t = max(win[0], mon[0]), max(win[1], mon[1])
+    r, b = min(win[2], mon[2]), min(win[3], mon[3])
+    if r <= l or b <= t:
+        return 0
+    return min(r - l, b - t)
+
+
+def native_taskbar_revealed(min_px: int = 12) -> bool:
+    """True kalau taskbar asli monitor utama benar-benar terlihat (bukan menciut autohide)."""
+    if not IS_WINDOWS:
+        return True
+    bars = native_taskbars()
+    if not bars or not _IsWindowVisible(bars[0]):
+        return False
+    rc = wt.RECT()
+    _GetWindowRect(bars[0], ctypes.byref(rc))
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(MONITORINFO)
+    _GetMonitorInfoW(_MonitorFromWindow(bars[0], 2), ctypes.byref(info))   # MONITOR_DEFAULTTONEAREST
+    m = info.rcMonitor
+    return visible_thickness((rc.left, rc.top, rc.right, rc.bottom),
+                             (m.left, m.top, m.right, m.bottom)) >= min_px
+
+
 def tray_has_overflow() -> bool:
     """False kalau pengguna memilih "selalu tampilkan semua ikon" (tidak ada tombol
     ikon tersembunyi; Enter setelah Win+B akan membuka ikon tray pertama)."""
@@ -312,7 +348,8 @@ def tray_has_overflow() -> bool:
 
 
 def focus_tray():
-    """Win+B: fokus ke area tray taskbar asli (yang pertama: tombol ikon tersembunyi)."""
+    """Win+B: fokus ke area tray taskbar asli (yang pertama: tombol ikon tersembunyi).
+    Taskbar yang autohide ikut naik karena mendapat fokus, tanpa mengubah ruang layar."""
     press(VK_LWIN, 0x42)
 
 

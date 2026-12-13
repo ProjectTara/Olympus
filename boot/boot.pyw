@@ -219,13 +219,14 @@ class Boot:
                 if not other:
                     break
                 user32.ShowWindow(other, 5)
-            if not saved.get("autohide_original", True):
+            original = saved.get("autohide_original")
+            if isinstance(original, bool):   # nilai asli, nyala atau mati (lihat watchdog.py)
                 fn = ctypes.WINFUNCTYPE(ctypes.c_size_t, wt.DWORD, ctypes.c_void_p)(
                     ("SHAppBarMessage", ctypes.windll.shell32))
                 d = APPBARDATA()
                 d.cbSize = ctypes.sizeof(d)
                 d.hWnd = tray
-                d.lParam = 0
+                d.lParam = 1 if original else 0   # ABS_AUTOHIDE
                 fn(10, ctypes.addressof(d))  # ABM_SETSTATE
         try:
             path.unlink()
