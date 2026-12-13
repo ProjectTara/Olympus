@@ -314,7 +314,8 @@ def test_manager_applies_config(manager):
 
 
 MULTI = """
-import json, sys
+import faulthandler, json, sys
+faulthandler.enable(all_threads=True)
 sys.path[:0] = sys.argv[1:3]
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
@@ -331,8 +332,11 @@ m.apply_config()
 app.processEvents()
 out["semua"] = sorted((s.name(), w.x(), w.y(), w.width()) for s, w in m.windows.items())
 print(json.dumps(out), flush=True)
+print("tahap: shutdown", file=sys.stderr, flush=True)
 m.shutdown()
+print("tahap: processEvents", file=sys.stderr, flush=True)
 app.processEvents()
+print("tahap: selesai", file=sys.stderr, flush=True)
 import os
 os._exit(0)  # hindari urutan pembongkaran objek Qt saat interpreter keluar
 """
