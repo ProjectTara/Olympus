@@ -75,9 +75,10 @@ jobs:
           Select-String -Path pasang2.log -Pattern "Menghentikan|WMI|Olympus tidak keluar" | ForEach-Object { $_.Line }
           if ($p.ExitCode -ne 0) { Get-Content pasang2.log -Tail 40; exit 1 }
           if ((Count-Olympus) -ne 0) { Write-Host "masih ada proses Olympus"; exit 1 }
-          Get-Content "$app\logs\boot.log" -Tail 6
-          if (-not (Select-String -Path "$app\logs\boot.log" -Pattern "permintaan installer" -Quiet)) {
-            Write-Host "boot tidak mencatat permintaan berhenti dari installer"; exit 1
+          Get-Content "$app\logs\olympus.log" -Tail 4
+          # Jalur rapi: aplikasi melihat quit-request lalu keluar dengan kode 0 (tanpa paksa).
+          if (-not (Select-String -Path "$app\logs\olympus.log" -Pattern "installer meminta Olympus berhenti" -Quiet)) {
+            Write-Host "aplikasi tidak keluar lewat quit-request"; exit 1
           }
 
           # Uninstall (uninstaller menyalin dirinya ke TEMP, jadi tunggu sampai folder runtime hilang).
