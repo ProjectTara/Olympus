@@ -4,3 +4,5 @@ __pycache__/
 /dev-home/
 /dev-keys/
 /dev-remote/
+/build/
+/dist/

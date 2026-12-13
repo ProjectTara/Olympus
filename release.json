@@ -1,4 +1,4 @@
 {
-  "runtime": "py312-dev",
+  "runtime": "py312-r1",
   "min_boot": 1
 }

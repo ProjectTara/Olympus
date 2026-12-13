@@ -1,0 +1,109 @@
+name: Installer pratinjau
+
+# Membuat Olympus-Setup-...-pratinjau.exe dan zip portable dari commit terbaru di main,
+# lalu memasangnya sebagai prerelease "pratinjau". Ini BUKAN rilis resmi:
+# rilis resmi memakai tag vX.Y.Z bertanda tangan (tahap 4).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pratinjau
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      PREVIEW_VERSION: v0.1.0
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Tes harus hijau sebelum installer dibuat
+        run: |
+          python -m pip install -r requirements/dev.txt
+          python -m pytest -q
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Susun folder instalasi + uji asap dengan Python embeddable
+        run: |
+          python packaging/build_preview.py --version $env:PREVIEW_VERSION --smoke
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Kompilasi installer (Inno Setup)
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          & $iscc "/DAppVersion=$env:PREVIEW_VERSION" packaging\olympus.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Zip portable dan SHA256SUMS
+        run: |
+          $zip = "dist\Olympus-portable-$env:PREVIEW_VERSION-pratinjau.zip"
+          Compress-Archive -Path build\Olympus -DestinationPath $zip
+          Get-ChildItem dist -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding ascii dist\SHA256SUMS.txt
+          Get-Content dist\SHA256SUMS.txt
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: olympus-pratinjau
+          path: dist/*
+
+      - name: Terbitkan prerelease "pratinjau"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete pratinjau --cleanup-tag -y 2>$null
+          $global:LASTEXITCODE = 0
+          $notes = @"
+          Installer **pratinjau** dari commit $env:GITHUB_SHA. Bukan rilis resmi.
+
+          - ``Olympus-Setup-*.exe``: dipasang per pengguna ke ``%LOCALAPPDATA%\Olympus``, tanpa admin.
+          - ``Olympus-portable-*.zip``: ekstrak, lalu jalankan ``Olympus.cmd``.
+          - Isi masih ikon tray placeholder. Update dari GitHub ditolak sampai kunci rilis asli ada (tahap 4).
+          - Exe belum ditandatangani; SmartScreen bisa memperingatkan.
+          - Cocokkan unduhan dengan ``SHA256SUMS.txt``.
+          "@
+          gh release create pratinjau (Get-ChildItem dist -File).FullName --prerelease `
+            --target $env:GITHUB_SHA --title "Olympus $env:PREVIEW_VERSION (pratinjau)" --notes $notes
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Cek aset benar-benar bisa diunduh publik dan hash-nya cocok
+        run: |
+          New-Item -ItemType Directory -Force cek | Out-Null
+          $fail = $false
+          foreach ($f in Get-ChildItem dist -File) {
+            $url = "https://github.com/${{ github.repository }}/releases/download/pratinjau/$($f.Name)"
+            $out = Join-Path cek $f.Name
+            $ok = $false
+            foreach ($i in 1..5) {
+              try { Invoke-WebRequest $url -OutFile $out -UseBasicParsing; $ok = $true; break }
+              catch { Write-Host "percobaan $i gagal untuk $url : $_"; Start-Sleep 10 }
+            }
+            if (-not $ok) { Write-Host "GAGAL UNDUH: $url"; $fail = $true; continue }
+            $a = (Get-FileHash $f.FullName -Algorithm SHA256).Hash
+            $b = (Get-FileHash $out -Algorithm SHA256).Hash
+            if ($a -ne $b) { Write-Host "HASH BEDA: $($f.Name)"; $fail = $true }
+            else { Write-Host "OK  $($f.Name)  $b" }
+          }
+          if ($fail) { exit 1 }
