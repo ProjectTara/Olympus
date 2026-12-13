@@ -298,6 +298,9 @@ m.apply_config(force=True)
 out["utama"] = sorted((s.name(), w.width()) for s, w in m.windows.items())
 print(json.dumps(out), flush=True)
 import os
+if sys.platform == "win32":   # tanpa DLL detach (COM shell dari resolve .lnk bisa crash di sana)
+    import ctypes
+    ctypes.windll.kernel32.TerminateProcess(ctypes.windll.kernel32.GetCurrentProcess(), 0)
 os._exit(0)
 """
 

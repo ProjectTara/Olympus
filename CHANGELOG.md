@@ -7,8 +7,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ### Ditambahkan (tahap 3B)
 - Menu Mulai Olympus: tombol Mulai/Cari membuka panel sendiri (cari aplikasi, semua aplikasi dari
-  Start Menu + aplikasi Store, Pengaturan, Kunci, Keluar akun, Mulai ulang, Matikan dengan
-  konfirmasi). Start Windows tetap ada lewat klik kanan tombol Mulai.
+  Start Menu + aplikasi Store, Pengaturan, Kunci, menu Daya: Keluar akun / Mulai ulang /
+  Matikan dengan konfirmasi). Start Windows tetap ada lewat klik kanan tombol Mulai.
 - Pin baru di taskbar Windows (mis. Steam) ikut muncul otomatis; pin yang dilepas di Olympus
   tidak diimpor ulang.
 - Tooltip penjelasan untuk tombol Mulai, Cari, `^`, status, dan jam.

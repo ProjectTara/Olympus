@@ -16,8 +16,8 @@ import time
 from PySide6.QtCore import QFileInfo, QObject, QPoint, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath
 from PySide6.QtWidgets import (QFileIconProvider, QHBoxLayout, QLabel, QLineEdit, QListView,
-                               QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-                               QVBoxLayout, QWidget)
+                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
+                               QSizePolicy, QVBoxLayout, QWidget)
 
 from . import apps, winapi
 from .islands import letter_icon
@@ -120,18 +120,29 @@ class StartPanel(QWidget):
         self.list.itemClicked.connect(lambda it: self.launch_item(it))
         self.count = QLabel("")
         self.count.setProperty("kind", "dim")
+        self.count.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.list.setMinimumSize(1, 1)
 
         bottom = QHBoxLayout()
-        user = QLabel(getpass.getuser())
-        bottom.addWidget(user)
-        bottom.addStretch()
-        for label, slot in (("Pengaturan", self._settings), ("Kunci", self._lock),
-                            ("Keluar akun", self._sign_out), ("Mulai ulang", self._restart),
-                            ("Matikan", self._shutdown)):
+        user = QLabel()
+        user.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)   # nama panjang tidak melebarkan panel
+        name = getpass.getuser()
+        user.setText(user.fontMetrics().elidedText(name, Qt.ElideRight, 180))
+        user.setToolTip(name)
+        bottom.addWidget(user, 1)
+        self.power_menu = QMenu(self)
+        self.power_menu.addAction("Keluar akun", self._sign_out)
+        self.power_menu.addAction("Mulai ulang", self._restart)
+        self.power_menu.addAction("Matikan", self._shutdown)
+        for label, slot in (("Pengaturan", self._settings), ("Kunci", self._lock), ("Daya ▾", None)):
             b = QPushButton(label)
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
-            b.clicked.connect(slot)
+            if slot is None:
+                b.setMenu(self.power_menu)
+                b.setStyleSheet("QPushButton::menu-indicator { width: 0; }")
+            else:
+                b.clicked.connect(slot)
             bottom.addWidget(b)
 
         box = QVBoxLayout(self)
@@ -141,16 +152,18 @@ class StartPanel(QWidget):
         box.addWidget(self.count)
         box.addWidget(self.list, 1)
         box.addLayout(bottom)
-        self.resize(*SIZE)
+        self.setFixedSize(*SIZE)
         catalog.changed.connect(self.refresh_list)
 
     # ------------------------------------------------------------ buka/tutup
     def open_at(self, anchor: QPoint, screen):
         """Buka di atas titik `anchor` (tepi atas pulau kiri), tetap di dalam layar."""
         self.catalog.refresh_if_old()
-        geo = screen.geometry()
-        x = min(max(geo.x() + 8, anchor.x()), geo.x() + geo.width() - SIZE[0] - 8)
-        y = max(geo.y() + 8, anchor.y() - SIZE[1] - 8)
+        geo = screen.availableGeometry()
+        w, h = min(SIZE[0], geo.width() - 16), min(SIZE[1], geo.height() - 16)
+        self.setFixedSize(w, h)
+        x = max(geo.x() + 8, min(anchor.x(), geo.right() - w - 8))
+        y = max(geo.y() + 8, min(anchor.y() - h - 8, geo.bottom() - h - 8))
         self.move(x, y)
         self.search.clear()
         self.refresh_list()

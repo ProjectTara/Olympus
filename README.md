@@ -63,7 +63,7 @@ Memasang pratinjau baru di atas yang lama aman: versi lama disimpan untuk rollba
 Mati secara bawaan. Nyalakan lewat klik kanan notch → **Ganti taskbar Windows (beta)**.
 
 - **Kiri:** Mulai dan Cari membuka **Menu Mulai Olympus**: ketik untuk mencari, semua aplikasi
-  (Start Menu + aplikasi Store), Pengaturan, Kunci, Keluar akun, Mulai ulang, Matikan.
+  (Start Menu + aplikasi Store), Pengaturan, Kunci, dan menu Daya (Keluar akun, Mulai ulang, Matikan).
   Start Windows asli tidak dipakai karena selalu memunculkan taskbar asli; tetap tersedia
   lewat klik kanan tombol Mulai.
 - **Tengah:** aplikasi tersemat (ikut pin taskbar Windows Anda; pin baru otomatis masuk, yang

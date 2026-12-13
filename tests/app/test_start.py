@@ -97,8 +97,10 @@ def test_start_panel_search_and_launch(qapp_start, tmp_path):
     assert panel.list.count() == 1 and "1 hasil" in panel.count.text()
     panel.launch_selected()
     assert [a.name for a in launched] == ["Steam"] and not panel.isVisible()
-    geo = qapp_start.primaryScreen().geometry()
+    geo = qapp_start.primaryScreen().availableGeometry()
     panel.open_at(QPoint(geo.right(), geo.bottom()), qapp_start.primaryScreen())
     assert panel.geometry().right() <= geo.right() and panel.geometry().bottom() <= geo.bottom()
+    assert panel.geometry().left() >= geo.left() and panel.geometry().top() >= geo.top()
+    assert [a.text() for a in panel.power_menu.actions()] == ["Keluar akun", "Mulai ulang", "Matikan"]
     panel.hide()
     panel.deleteLater()
