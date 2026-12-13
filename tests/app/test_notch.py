@@ -95,6 +95,15 @@ def test_fullscreen_helpers():
 
 
 # ---------------------------------------------------------------- jendela Qt
+def _flush_deletes(app):
+    """Hapus objek Qt yang dijadwalkan deleteLater sebelum tes berikutnya.
+    Tanpa ini objek tersisa dihancurkan setelah QApplication saat interpreter keluar
+    (segfault)."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
+
+
 @pytest.fixture(scope="module")
 def qapp():
     pytest.importorskip("PySide6")
@@ -289,6 +298,7 @@ def manager(qapp, tmp_path):
     m.start()
     yield m, fake, config, qapp
     m.shutdown()
+    _flush_deletes(qapp)
 
 
 @pytest.mark.gui

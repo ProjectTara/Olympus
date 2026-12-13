@@ -109,6 +109,8 @@ class NotchManager(QObject):
             self._monitor = None
         if self.big is not None:
             self.big.hide()
+            self.big.deleteLater()
+            self.big = None
         for screen in list(self.strips):
             self._remove_strip(screen)
         for w in list(self.windows.values()):
@@ -273,10 +275,11 @@ class NotchManager(QObject):
                 w.update()
 
     # ------------------------------------------------------------ clipboard
-    def _on_clipboard(self):
+    def _on_clipboard(self, mime=None):
         if not self.config["riwayat_clip"]:
             return
-        mime = QGuiApplication.clipboard().mimeData()
+        if mime is None:
+            mime = QGuiApplication.clipboard().mimeData()
         if mime is None or not mime.hasText():
             return
         if is_secret_formats(list(mime.formats())):

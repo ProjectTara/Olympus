@@ -8,6 +8,15 @@ import pytest
 pytestmark = pytest.mark.gui
 
 
+def _flush_deletes(app):
+    """Hapus objek Qt yang dijadwalkan deleteLater sebelum tes berikutnya.
+    Tanpa ini objek tersisa dihancurkan setelah QApplication saat interpreter keluar
+    (segfault)."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
+
+
 @pytest.fixture(scope="module")
 def qapp():
     pytest.importorskip("PySide6")
@@ -28,6 +37,7 @@ def mgr(qapp, tmp_path):
     m.start()
     yield m, fake, config, qapp
     m.shutdown()
+    _flush_deletes(qapp)
 
 
 def _finish(anim, app):
@@ -143,9 +153,9 @@ def test_clipboard_history_skips_secrets(mgr):
     secret = QMimeData()
     secret.setText("kata-sandi")
     secret.setData('application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"', b"")
-    cb.setMimeData(secret)
-    app.processEvents()
-    m._on_clipboard()
+    # Diberikan langsung (bukan lewat setMimeData): clipboard mengambil alih kepemilikan
+    # objek dan PySide akan menghapusnya dua kali saat interpreter keluar.
+    m._on_clipboard(secret)
     assert all(i.text != "kata-sandi" for i in m.clip.items)
 
 
