@@ -7,6 +7,18 @@ di folder pengguna, dan diperbarui lewat Git ke tag rilis yang ditandatangani.
 > Aplikasinya masih placeholder: ikon tray dengan menu **Cek update**.
 > Notch dan taskbar dibangun di tahap 2 dan 3.
 
+## Installer pratinjau
+
+Setiap push ke `main` membuat prerelease **pratinjau** di halaman
+[Releases](https://github.com/ProjectTara/Olympus/releases/tag/pratinjau):
+
+- `Olympus-Setup-v0.1.0-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
+- `Olympus-portable-v0.1.0-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
+- `SHA256SUMS.txt`: hash untuk mencocokkan unduhan.
+
+Ini bukan rilis resmi. Exe belum ditandatangani, dan update dari GitHub ditolak sampai
+kunci rilis asli ditambahkan di tahap 4. Versi pratinjau perlu dipasang ulang setelah itu.
+
 ## Cara kerja singkat
 
 ```

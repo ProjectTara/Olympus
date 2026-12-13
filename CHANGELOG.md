@@ -16,5 +16,7 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   - watchdog yang memunculkan lagi taskbar asli saat aplikasi berhenti.
 - Aplikasi placeholder: ikon tray dengan Cek update, Buka folder log, dan Keluar.
 - `scripts/dev_trial.py` untuk uji coba lokal update dan rollback, tanpa Git CLI.
+- Installer pratinjau (`Olympus-Setup-...-pratinjau.exe`) dan zip portable, dibuat GitHub Actions
+  dengan Python embeddable 3.12.10, diuji asap di runner, lalu dicek bisa diunduh publik.
 - Tes pytest (unit, update end-to-end, boot, aplikasi, integrasi) dan CI GitHub Actions
   di Linux dan Windows.
