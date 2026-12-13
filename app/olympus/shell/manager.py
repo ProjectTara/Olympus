@@ -34,6 +34,8 @@ class ShellManager(QObject):
         self.pins = PinStore(layout.config / "pins.json" if layout else None, resolve_lnk).load()
         self.taskbar = NativeTaskbar(layout.state if layout else None, api)
         self.windows: dict[object, IslandsWindow] = {}
+        self.catalog = None
+        self.start_panel = None
         self._guard = QTimer(self, interval=1000)   # sembunyikan lagi kalau Explorer memunculkan
         self._guard.timeout.connect(self.taskbar.ensure_hidden)
         self._rebuild_soon = QTimer(self, singleShot=True, interval=500)
@@ -74,6 +76,7 @@ class ShellManager(QObject):
             log.exception("menyembunyikan taskbar asli gagal; taskbar pengganti tidak dinyalakan")
             self.taskbar.release()
             return
+        self.pins.sync_windows_pins()
         for i, screen in enumerate(screens):
             self._add(screen, hotkey=(i == 0))
         self._guard.start()
@@ -84,12 +87,22 @@ class ShellManager(QObject):
         w.emergency.connect(self.emergency)
         w.explorer_restarted.connect(self._rebuild_soon.start)
         w.peek_toggled.connect(self.taskbar.peek)
+        w.start_requested.connect(self.toggle_start)
         w.start()
         self.windows[screen] = w
         log.info("pulau taskbar dibuat di monitor %s", screen.name())
 
+    def toggle_start(self, anchor, screen):
+        if self.start_panel is None:
+            from .startmenu import AppCatalog, StartPanel
+            self.catalog = AppCatalog()
+            self.start_panel = StartPanel(self.catalog, self.api)
+        self.start_panel.toggle_at(anchor, screen)
+
     def disable(self):
         self._guard.stop()
+        if self.start_panel is not None:
+            self.start_panel.hide()
         for w in list(self.windows.values()):
             w.shutdown()
             w.deleteLater()

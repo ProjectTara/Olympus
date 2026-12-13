@@ -29,6 +29,8 @@ class PinStore:
         self.path = Path(path) if path else None
         self.resolve_lnk = resolve_lnk or (lambda p: "")
         self.pins: list[Pin] = []
+        self.unpinned: set[str] = set()   # dilepas pengguna: jangan diimpor ulang
+        self._folder_mtime = None
 
     def load(self, import_from: Path | None = None) -> "PinStore":
         data = None
@@ -40,6 +42,7 @@ class PinStore:
         if isinstance(data, dict):
             self.pins = [Pin(p.get("path", ""), p.get("target", ""), p.get("name", ""))
                          for p in data.get("pins", []) if isinstance(p, dict) and p.get("path")]
+            self.unpinned = set(x for x in data.get("dilepas", []) if isinstance(x, str))
         else:
             self.pins = self.import_windows_pins(import_from)
             self.save()
@@ -61,18 +64,42 @@ class PinStore:
             return
         from olympus_launcher.state import atomic_write_text
         atomic_write_text(self.path, json.dumps(
-            {"pins": [{"path": p.path, "target": p.target, "name": p.name} for p in self.pins]},
+            {"pins": [{"path": p.path, "target": p.target, "name": p.name} for p in self.pins],
+             "dilepas": sorted(self.unpinned)},
             ensure_ascii=False, indent=1))
+
+    def sync_windows_pins(self, folder: Path | None = None) -> int:
+        """Tambahkan pin yang baru disematkan di taskbar Windows (mis. Steam), kecuali
+        yang pernah dilepas di Olympus. Hanya membaca ulang kalau folder berubah."""
+        folder = folder if folder is not None else windows_pin_folder()
+        if folder is None or not folder.is_dir():
+            return 0
+        mtime = folder.stat().st_mtime
+        if mtime == self._folder_mtime:
+            return 0
+        self._folder_mtime = mtime
+        added = 0
+        for pin in self.import_windows_pins(folder):
+            if not self.is_pinned(pin.key) and pin.key not in self.unpinned \
+                    and app_key(pin.path) not in self.unpinned:
+                self.pins.append(pin)
+                added += 1
+        if added:
+            log.info("%d pin baru dari taskbar Windows", added)
+            self.save()
+        return added
 
     def is_pinned(self, key: str) -> bool:
         return any(p.key == key for p in self.pins)
 
     def pin(self, exe: str, name: str = ""):
+        self.unpinned.discard(app_key(exe))
         if exe and not self.is_pinned(app_key(exe)):
             self.pins.append(Pin(exe, "", name))
             self.save()
 
     def unpin(self, key: str):
+        self.unpinned |= {p.key for p in self.pins if p.key == key} | {key}
         self.pins = [p for p in self.pins if p.key != key]
         self.save()
 

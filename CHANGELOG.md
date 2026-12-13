@@ -6,6 +6,12 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 ## [Belum dirilis]
 
 ### Ditambahkan (tahap 3B)
+- Menu Mulai Olympus: tombol Mulai/Cari membuka panel sendiri (cari aplikasi, semua aplikasi dari
+  Start Menu + aplikasi Store, Pengaturan, Kunci, Keluar akun, Mulai ulang, Matikan dengan
+  konfirmasi). Start Windows tetap ada lewat klik kanan tombol Mulai.
+- Pin baru di taskbar Windows (mis. Steam) ikut muncul otomatis; pin yang dilepas di Olympus
+  tidak diimpor ulang.
+- Tooltip penjelasan untuk tombol Mulai, Cari, `^`, status, dan jam.
 - Pulau taskbar di semua monitor (bawaan) atau monitor utama saja (menu "Monitor taskbar");
   taskbar asli di monitor lain ikut disembunyikan dan dipulihkan. Ikon pin memakai exe tujuan
   (tanpa panah pintasan).
@@ -16,6 +22,9 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   Ctrl+Alt+Shift+T, peluncur, boot (`--restore-taskbar`), dan installer/uninstaller.
 
 ### Diperbaiki
+- Klik Mulai memunculkan taskbar asli yang sedang disembunyikan (Start Windows selalu melakukannya).
+- Tombol `^` tidak terlihat berbuat apa-apa: sekarang mematikan autohide sementara, menampilkan
+  taskbar asli, membuka ikon tersembunyi, dan kembali otomatis setelah 20 detik atau klik kedua.
 - Teks tombol tab/Timer terpotong di Windows ("Hitung mundu"): teks tebal saat aktif dihapus.
 - Kartu tab Sistem terpotong: 4 kolom, tinggi kartu mengikuti font, nilai panjang diringkas
   (lengkapnya di tooltip). Notch besar sedikit lebih besar (720×320).

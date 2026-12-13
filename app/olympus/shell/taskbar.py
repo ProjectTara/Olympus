@@ -65,11 +65,16 @@ class NativeTaskbar:
             self.api.set_native_taskbar_visible(False, primary_only=self.primary_only)
 
     def peek(self, on: bool):
-        """Tampilkan taskbar asli sementara (tombol ^) untuk ikon tray aplikasi lain."""
-        if not self.active:
+        """Tampilkan taskbar asli sementara (tombol ^) untuk ikon tray aplikasi lain.
+
+        Autohide dimatikan sementara: kalau tidak, taskbar yang "ditampilkan" tetap
+        tersembunyi di tepi bawah dan tombol ^ terlihat tidak melakukan apa-apa.
+        """
+        if not self.active or on == self.peeking:
             return
         self.peeking = on
-        self.api.set_native_taskbar_visible(on, primary_only=self.primary_only)
+        self.api.set_autohide(not on)
+        self.api.set_native_taskbar_visible(on, primary_only=True)
 
     def release(self):
         saved = self._read()

@@ -62,13 +62,18 @@ Memasang pratinjau baru di atas yang lama aman: versi lama disimpan untuk rollba
 
 Mati secara bawaan. Nyalakan lewat klik kanan notch → **Ganti taskbar Windows (beta)**.
 
-- **Kiri:** Mulai (menu Start Windows) dan Cari (Win+S).
-- **Tengah:** aplikasi tersemat (diimpor sekali dari pin taskbar Windows Anda) dan aplikasi
+- **Kiri:** Mulai dan Cari membuka **Menu Mulai Olympus**: ketik untuk mencari, semua aplikasi
+  (Start Menu + aplikasi Store), Pengaturan, Kunci, Keluar akun, Mulai ulang, Matikan.
+  Start Windows asli tidak dipakai karena selalu memunculkan taskbar asli; tetap tersedia
+  lewat klik kanan tombol Mulai.
+- **Tengah:** aplikasi tersemat (ikut pin taskbar Windows Anda; pin baru otomatis masuk, yang
+  Anda lepas di Olympus tidak kembali) dan aplikasi
   yang terbuka. Titik = terbuka, garis = beberapa jendela, latar terang = jendela aktif.
   Klik: buka / pindah / minimalkan. Banyak jendela: muncul pratinjau (thumbnail DWM).
   Arahkan kursor sebentar untuk pratinjau. Klik kanan: Sematkan / Lepas sematan / Buka jendela
   baru / Tutup. Klik tengah: jendela baru.
-- **Kanan:** `^` memunculkan taskbar asli sementara (untuk ikon tray Teams, VPN, antivirus);
+- **Kanan:** `^` memunculkan taskbar asli sementara dan membuka ikon tersembunyinya (untuk
+  ikon tray Teams, VPN, antivirus); kembali sendiri setelah 20 detik atau klik `^` lagi;
   status jaringan, VPN, volume (gulir untuk mengubah), baterai → klik membuka Pengaturan cepat
   Windows (Win+A); jam → notifikasi & kalender (Win+N).
 - Pulau memesan ruang di bawah layar (AppBar), jadi jendela yang dimaksimalkan tidak tertutup.

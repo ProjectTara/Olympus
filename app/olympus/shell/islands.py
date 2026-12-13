@@ -97,6 +97,7 @@ class IslandsWindow(QWidget):
     emergency = Signal()           # Ctrl+Alt+Shift+T
     explorer_restarted = Signal()  # pesan TaskbarCreated: Explorer dimulai ulang
     peek_toggled = Signal(bool)
+    start_requested = Signal(QPoint, object)   # titik jangkar (global), layar
 
     def __init__(self, screen, pins: PinStore, api=winapi, state_dir=None, hotkey: bool = True):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -129,6 +130,8 @@ class IslandsWindow(QWidget):
         self._status_timer.timeout.connect(self.refresh_status)
         self._clock = QTimer(self, interval=15_000)
         self._clock.timeout.connect(self.update)
+        self._peek_end = QTimer(self, singleShot=True, interval=20_000)
+        self._peek_end.timeout.connect(lambda: self.set_peek(False))
         self._hover_timer = QTimer(self, singleShot=True, interval=450)
         self._hover_timer.timeout.connect(self._open_preview)
         screen.geometryChanged.connect(lambda _g: self._place())
@@ -154,7 +157,7 @@ class IslandsWindow(QWidget):
             t.start()
 
     def shutdown(self):
-        for t in (self._poll, self._status_timer, self._clock, self._hover_timer):
+        for t in (self._poll, self._status_timer, self._clock, self._hover_timer, self._peek_end):
             t.stop()
         self._close_preview()
         if self.appbar is not None:
@@ -182,6 +185,10 @@ class IslandsWindow(QWidget):
         except Exception:
             log.exception("membaca jendela gagal")
             return
+        try:
+            self.pins.sync_windows_pins()
+        except OSError:
+            pass
         entries = build_entries(self.pins.pins, windows)
         sig = (tuple((e.key, tuple((w.hwnd, w.title, w.minimized) for w in e.windows)) for e in entries), fg)
         if winapi.IS_WINDOWS and self.isVisible() == avoid.foreground_fullscreen(int(self.winId())):
@@ -269,6 +276,10 @@ class IslandsWindow(QWidget):
                 entry = self.entries[h[1]]
                 if not entry.running:
                     QToolTip.showText(e.globalPosition().toPoint(), entry.name, self)
+            elif h and h[0] in self.TOOLTIPS:
+                QToolTip.showText(e.globalPosition().toPoint(), self.TOOLTIPS[h[0]], self)
+            else:
+                QToolTip.hideText()
             self.update()
 
     def leaveEvent(self, e):
@@ -284,26 +295,46 @@ class IslandsWindow(QWidget):
         if e.button() == Qt.RightButton:
             if kind == "app":
                 self._context_menu(self.entries[i], e.globalPosition().toPoint())
+            elif kind in ("start", "search"):
+                m = QMenu(self)
+                m.addAction("Menu Start Windows", lambda: self.api.press(winapi.VK_LWIN))
+                m.addAction("Cari di Windows (Win+S)", lambda: self.api.press(winapi.VK_LWIN, winapi.KEY_S))
+                m.popup(e.globalPosition().toPoint())
             return
         if e.button() == Qt.MiddleButton and kind == "app":
             self._launch(self.entries[i])
             return
         if e.button() != Qt.LeftButton:
             return
-        if kind == "start":
-            self.api.press(winapi.VK_LWIN)
-        elif kind == "search":
-            self.api.press(winapi.VK_LWIN, winapi.KEY_S)
+        if kind in ("start", "search"):
+            # Menu Mulai Olympus. Start Windows selalu memunculkan taskbar asli.
+            self.start_requested.emit(self.mapToGlobal(self.layout_.left.topLeft()), self.screen_)
         elif kind == "status":
             self.api.press(winapi.VK_LWIN, winapi.KEY_A)
         elif kind == "clock":
             self.api.press(winapi.VK_LWIN, winapi.KEY_N)
         elif kind == "caret":
-            self.peeking = not self.peeking
-            self.peek_toggled.emit(self.peeking)
-            self.update()
+            self.set_peek(not self.peeking)
         elif kind == "app":
             self.app_clicked(i)
+
+    def set_peek(self, on: bool):
+        """Tombol ^: tampilkan taskbar asli sebentar dan buka ikon tersembunyinya."""
+        if on == self.peeking:
+            return
+        self.peeking = on
+        self.peek_toggled.emit(on)
+        if on:
+            QTimer.singleShot(400, self.api.open_tray_overflow)
+            self._peek_end.start()
+        else:
+            self._peek_end.stop()
+        self.update()
+
+    TOOLTIPS = {"start": "Mulai (klik kanan: Start Windows)", "search": "Cari aplikasi",
+                "caret": "Ikon tray aplikasi lain (taskbar Windows sementara)",
+                "status": "Pengaturan cepat (Win+A) · gulir: volume",
+                "clock": "Notifikasi & kalender (Win+N)"}
 
     def wheelEvent(self, e):
         h = self.hit(e.position().toPoint())

@@ -58,6 +58,18 @@ class FakeApi:
     def press(self, *vks):
         self.calls.append(("press",) + vks)
 
+    def open_tray_overflow(self):
+        self.calls.append(("overflow",))
+
+    def lock_workstation(self):
+        self.calls.append(("lock",))
+
+    def sign_out(self):
+        self.calls.append(("signout",))
+
+    def power(self, action):
+        self.calls.append(("power", action))
+
     def register_hotkey(self, *a):
         return True
 
@@ -77,7 +89,9 @@ def test_take_over_and_release_restore_user_setting(tmp_path):
     assert api.visible is False
     tb.peek(True)
     tb.ensure_hidden()
-    assert api.visible is True         # sedang diintip: tidak disembunyikan
+    assert api.visible is True and api.autohide is False   # diintip: tampil penuh
+    tb.peek(False)
+    assert api.visible is False and api.autohide is True
     tb.release()
     assert api.autohide is False and api.visible is True
     assert not (tmp_path / "taskbar.json").exists()
@@ -191,8 +205,10 @@ def test_islands_clicks(islands):
     lay = w.layout_
     click(lay.slots[0].center())                       # pin tidak berjalan: buka
     assert api.calls[-1] == ("launch", "C:\\Windows\\explorer.exe")
+    starts = []
+    w.start_requested.connect(lambda anchor, screen: starts.append(screen))
     click(type(lay.left.topLeft())(lay.left.x() + 15, lay.left.y() + 25))
-    assert api.calls[-1] == ("press", 0x5B)            # Mulai
+    assert starts == [w.screen_]                       # Mulai: menu Mulai Olympus, bukan tombol Win
     caret, status, clock = w._status_rects()
     click(clock.center())
     assert api.calls[-1] == ("press", 0x5B, 0x4E)     # Win+N
@@ -220,6 +236,8 @@ def test_islands_pin_and_peek(islands):
     w.mouseReleaseEvent(QMouseEvent(QMouseEvent.Type.MouseButtonRelease, pos, pos,
                                     Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
     assert got == [True]
+    w._peek_end.timeout.emit()                    # selesai otomatis setelah 20 detik
+    assert got == [True, False]
     w.pins.pin(CHROME, "Chrome")
     w.refresh(force=True)
     assert [e.pin is not None for e in w.entries] == [True, True]

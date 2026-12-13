@@ -1,0 +1,263 @@
+"""Menu Mulai Olympus: dibuka tombol Mulai di pulau kiri, menggantikan Start Windows.
+
+Start Windows sengaja tidak dipakai: membukanya selalu memunculkan taskbar asli
+yang sedang disembunyikan. Start Windows tetap ada lewat klik kanan tombol Mulai.
+
+Isi: kotak cari (langsung bisa mengetik), daftar aplikasi, dan tombol Pengaturan,
+Kunci, Keluar akun, Mulai ulang, Matikan.
+"""
+from __future__ import annotations
+
+import getpass
+import logging
+import threading
+import time
+
+from PySide6.QtCore import QFileInfo, QObject, QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath
+from PySide6.QtWidgets import (QFileIconProvider, QHBoxLayout, QLabel, QLineEdit, QListView,
+                               QListWidget, QListWidgetItem, QMessageBox, QPushButton,
+                               QVBoxLayout, QWidget)
+
+from . import apps, winapi
+from .islands import letter_icon
+
+log = logging.getLogger("olympus.shell.start")
+
+SIZE = (600, 540)
+REFRESH_AFTER_S = 600
+STYLE = """
+QWidget { color: #f2f2f7; font-size: 10pt; }
+QLineEdit { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.10);
+            border-radius: 12px; padding: 9px 14px; font-size: 11pt; }
+QLineEdit:focus { border: 1px solid #6f7dff; }
+QListWidget { background: transparent; border: none; outline: none; }
+QListWidget::item { border-radius: 10px; padding: 4px; }
+QListWidget::item:hover { background: rgba(255,255,255,0.08); }
+QListWidget::item:selected { background: rgba(111,125,255,0.30); color: #ffffff; }
+QPushButton { background: rgba(255,255,255,0.07); border: none; border-radius: 10px;
+              padding: 7px 12px; }
+QPushButton:hover { background: rgba(255,255,255,0.14); }
+QLabel[kind="dim"] { color: #9a9db5; }
+QScrollBar:vertical { background: transparent; width: 8px; }
+QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 30px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+"""
+
+
+class AppCatalog(QObject):
+    """Daftar aplikasi bersama. Pintasan dibaca langsung; aplikasi Store di thread latar."""
+    changed = Signal()
+
+    def __init__(self, shortcut_dirs=None, store_loader=apps.store_apps):
+        super().__init__()
+        self.shortcut_dirs = shortcut_dirs
+        self.store_loader = store_loader
+        self.items: list[apps.AppItem] = []
+        self._store: list[apps.AppItem] = []
+        self._loaded_at = 0.0
+        self._loading = False
+        self.refresh()
+
+    def refresh(self):
+        dirs = self.shortcut_dirs if self.shortcut_dirs is not None else apps.start_menu_dirs()
+        self.items = apps.merge(apps.scan_shortcuts(dirs), self._store)
+        self._loaded_at = time.monotonic()
+        self.changed.emit()
+        if not self._loading:
+            self._loading = True
+            threading.Thread(target=self._load_store, daemon=True).start()
+
+    def refresh_if_old(self):
+        if time.monotonic() - self._loaded_at > REFRESH_AFTER_S:
+            self.refresh()
+
+    def _load_store(self):
+        try:
+            store = self.store_loader()
+        except Exception:
+            log.exception("aplikasi Store gagal dibaca")
+            store = []
+        self._store = store
+        self._loading = False
+        # kembali ke thread GUI lewat sinyal (koneksi antar-thread otomatis queued)
+        self._merged_signal_emit()
+
+    def _merged_signal_emit(self):
+        dirs = self.shortcut_dirs if self.shortcut_dirs is not None else apps.start_menu_dirs()
+        self.items = apps.merge(apps.scan_shortcuts(dirs), self._store)
+        self.changed.emit()
+
+
+class StartPanel(QWidget):
+    def __init__(self, catalog: AppCatalog, api=winapi, launcher=apps.launch):
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+                         | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowTitle("Olympus Mulai")
+        self.setStyleSheet(STYLE)
+        self.catalog = catalog
+        self.api = api
+        self.launcher = launcher
+        self._icons: dict[str, QIcon] = {}
+        self._provider = QFileIconProvider()
+        self._opened_at = 0.0
+        self._hidden_at = 0.0
+        self._modal = False
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Cari aplikasi…")
+        self.search.textChanged.connect(self.refresh_list)
+        self.search.returnPressed.connect(self.launch_selected)
+        self.list = QListWidget()
+        self.list.setViewMode(QListView.IconMode)
+        self.list.setIconSize(QSize(34, 34))
+        self.list.setGridSize(QSize(104, 88))
+        self.list.setResizeMode(QListView.Adjust)
+        self.list.setMovement(QListView.Static)
+        self.list.setWordWrap(True)
+        self.list.setTextElideMode(Qt.ElideRight)
+        self.list.itemClicked.connect(lambda it: self.launch_item(it))
+        self.count = QLabel("")
+        self.count.setProperty("kind", "dim")
+
+        bottom = QHBoxLayout()
+        user = QLabel(getpass.getuser())
+        bottom.addWidget(user)
+        bottom.addStretch()
+        for label, slot in (("Pengaturan", self._settings), ("Kunci", self._lock),
+                            ("Keluar akun", self._sign_out), ("Mulai ulang", self._restart),
+                            ("Matikan", self._shutdown)):
+            b = QPushButton(label)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(slot)
+            bottom.addWidget(b)
+
+        box = QVBoxLayout(self)
+        box.setContentsMargins(18, 18, 18, 14)
+        box.setSpacing(10)
+        box.addWidget(self.search)
+        box.addWidget(self.count)
+        box.addWidget(self.list, 1)
+        box.addLayout(bottom)
+        self.resize(*SIZE)
+        catalog.changed.connect(self.refresh_list)
+
+    # ------------------------------------------------------------ buka/tutup
+    def open_at(self, anchor: QPoint, screen):
+        """Buka di atas titik `anchor` (tepi atas pulau kiri), tetap di dalam layar."""
+        self.catalog.refresh_if_old()
+        geo = screen.geometry()
+        x = min(max(geo.x() + 8, anchor.x()), geo.x() + geo.width() - SIZE[0] - 8)
+        y = max(geo.y() + 8, anchor.y() - SIZE[1] - 8)
+        self.move(x, y)
+        self.search.clear()
+        self.refresh_list()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.search.setFocus()
+        self._opened_at = time.monotonic()
+
+    def toggle_at(self, anchor: QPoint, screen):
+        # klik tombol Mulai saat panel terbuka: panel sudah tertutup karena kehilangan
+        # fokus sepersekian detik sebelumnya; jangan langsung dibuka lagi.
+        if self.isVisible():
+            self.hide()
+        elif time.monotonic() - self._hidden_at > 0.25:
+            self.open_at(anchor, screen)
+
+    def changeEvent(self, e):
+        # klik di luar panel: tutup (kecuali sesaat setelah dibuka)
+        if e.type() == e.Type.ActivationChange and not self.isActiveWindow() and self.isVisible():
+            if time.monotonic() - self._opened_at > 0.3 and not self._modal:
+                self.hide()
+                self._hidden_at = time.monotonic()
+        super().changeEvent(e)
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.hide()
+        elif e.key() in (Qt.Key_Down, Qt.Key_Right, Qt.Key_Up, Qt.Key_Left) and self.list.count():
+            self.list.setFocus()
+            self.list.keyPressEvent(e)
+        else:
+            super().keyPressEvent(e)
+
+    # ------------------------------------------------------------ daftar
+    def icon_for(self, item: apps.AppItem) -> QIcon:
+        if item.key not in self._icons:
+            icon = QIcon()
+            if item.icon:
+                target = QFileInfo(item.icon).symLinkTarget()   # exe tujuan: tanpa panah pintasan
+                icon = self._provider.icon(QFileInfo(target or item.icon))
+            if icon.isNull() or not icon.availableSizes():
+                icon = QIcon(letter_icon(item.name))
+            self._icons[item.key] = icon
+        return self._icons[item.key]
+
+    def refresh_list(self, *_):
+        results = apps.search(self.catalog.items, self.search.text(), limit=0 if not self.search.text() else 60)
+        self.list.clear()
+        for it in results:
+            w = QListWidgetItem(self.icon_for(it), it.name)
+            w.setData(Qt.UserRole, it)
+            w.setToolTip(it.name)
+            self.list.addItem(w)
+        if self.list.count():
+            self.list.setCurrentRow(0)
+        q = self.search.text().strip()
+        self.count.setText(f"{len(results)} hasil untuk “{q}”" if q
+                           else f"Semua aplikasi ({len(results)})")
+
+    def launch_item(self, w: QListWidgetItem | None):
+        if w is None:
+            return
+        item = w.data(Qt.UserRole)
+        try:
+            self.launcher(item)
+        except OSError:
+            log.exception("gagal membuka %s", item.name)
+        self.hide()
+
+    def launch_selected(self):
+        self.launch_item(self.list.currentItem() or (self.list.item(0) if self.list.count() else None))
+
+    # ------------------------------------------------------------ daya
+    def _confirm(self, text: str) -> bool:
+        self._modal = True
+        try:
+            return QMessageBox.question(self, "Olympus", text) == QMessageBox.Yes
+        finally:
+            self._modal = False
+            self.hide()
+
+    def _settings(self):
+        self.launcher(apps.AppItem("Pengaturan", "ms-settings:"))
+        self.hide()
+
+    def _lock(self):
+        self.hide()
+        self.api.lock_workstation()
+
+    def _sign_out(self):
+        if self._confirm("Keluar dari akun Windows? Simpan pekerjaan Anda dulu."):
+            self.api.sign_out()
+
+    def _restart(self):
+        if self._confirm("Mulai ulang komputer sekarang? Simpan pekerjaan Anda dulu."):
+            self.api.power("restart")
+
+    def _shutdown(self):
+        if self._confirm("Matikan komputer sekarang? Simpan pekerjaan Anda dulu."):
+            self.api.power("shutdown")
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 18, 18)
+        p.fillPath(path, QColor(22, 24, 36, 245))
+        p.setPen(QColor(255, 255, 255, 30))
+        p.drawPath(path)

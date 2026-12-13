@@ -258,3 +258,30 @@ def set_window_pos(hwnd: int, rect: tuple[int, int, int, int]):
     if IS_WINDOWS:
         l, t, r, b = rect
         _SetWindowPos(hwnd, None, l, t, r - l, b - t, 0x0010 | 0x0004)  # NOACTIVATE | NOZORDER
+
+
+# ---------------------------------------------------------------- daya & tray
+def open_tray_overflow():
+    """Buka "Tampilkan ikon tersembunyi" di taskbar asli: Win+B memfokuskan area tray,
+    Enter membuka panelnya. Taskbar asli harus sedang terlihat."""
+    press(VK_LWIN, 0x42)   # Win+B
+    press(0x0D)            # Enter
+
+
+def lock_workstation():
+    if IS_WINDOWS:
+        ctypes.windll.user32.LockWorkStation()
+
+
+def sign_out():
+    if IS_WINDOWS:
+        ctypes.windll.user32.ExitWindowsEx(0, 0)   # EWX_LOGOFF
+
+
+def power(action: str):
+    """action: "restart" atau "shutdown". Memakai shutdown.exe (hak pengguna biasa)."""
+    if not IS_WINDOWS:
+        return
+    import subprocess
+    flag = {"restart": "/r", "shutdown": "/s"}[action]
+    subprocess.Popen(["shutdown", flag, "/t", "0"], creationflags=0x08000000)
