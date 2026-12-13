@@ -5,6 +5,11 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki
+- Teks tombol tab/Timer terpotong di Windows ("Hitung mundu"): teks tebal saat aktif dihapus.
+- Kartu tab Sistem terpotong: 4 kolom, tinggi kartu mengikuti font, nilai panjang diringkas
+  (lengkapnya di tooltip). Notch besar sedikit lebih besar (720×320).
+
 ### Ditambahkan
 - Notch besar bertab: Musik, Rak (seret file masuk/keluar), Timer (hitung mundur/stopwatch,
   tampil di notch kecil), Clip (riwayat teks di memori, isi rahasia dilewati), Sistem (klik untuk

@@ -12,7 +12,7 @@ EXPANDED = (440, 104)   # kartu media saat di-hover/diklik
 CLOCK_CARD = (300, 84)  # kartu jam & tanggal saat tidak ada media
 LIP = (150, 5)          # mode Mengalah: garis tipis
 LIVE = (380, 34)        # Live Activity (charger, internet, VPN, timer)
-BIG = (680, 300)        # notch besar bertab
+BIG = (720, 320)        # notch besar bertab
 
 RADIUS_COMPACT = 17
 RADIUS_EXPANDED = 30

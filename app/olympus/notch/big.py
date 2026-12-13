@@ -34,6 +34,8 @@ TABS = [("musik", "Musik"), ("rak", "Rak"), ("timer", "Timer"), ("clip", "Clip")
 CLOSE_AFTER_LEAVE_MS = 1200
 ANIM_MS = 240
 
+# Catatan: jangan ubah font-weight di :checked. Ukuran tombol dihitung dengan font
+# normal, jadi teks tebal terpotong (terlihat di Windows: "Hitung mundu").
 STYLE = """
 QWidget { color: #f2f2f7; font-size: 10pt; }
 QLabel[kind="dim"] { color: #9a9db5; }
@@ -44,10 +46,10 @@ QPushButton:hover { background: rgba(255,255,255,0.13); }
 QPushButton:pressed { background: rgba(255,255,255,0.20); }
 QPushButton:disabled { color: #5f6278; }
 QPushButton[kind="tab"] { color: #a9abbf; padding: 6px 14px; }
-QPushButton[kind="tab"]:checked { background: #f2f2f7; color: #0d0e14; font-weight: 600; }
-QPushButton[kind="primary"] { background: #f2f2f7; color: #0d0e14; font-weight: 600; }
+QPushButton[kind="tab"]:checked { background: #f2f2f7; color: #0d0e14; }
+QPushButton[kind="primary"] { background: #f2f2f7; color: #0d0e14; }
 QPushButton[kind="primary"]:hover { background: #ffffff; }
-QPushButton[kind="card"] { text-align: left; padding: 10px 12px; }
+QPushButton[kind="card"] { text-align: left; padding: 4px 10px; }
 QPushButton[kind="close"] { padding: 4px 10px; font-size: 12pt; }
 QListWidget { background: transparent; border: none; outline: none; }
 QListWidget::item { border-radius: 8px; padding: 6px; }
@@ -366,7 +368,8 @@ class ClipPage(QWidget):
         self.list.itemClicked.connect(self._copy)
         self.status = _label("Klik item untuk menyalinnya lagi. Riwayat hanya di memori, "
                              "tidak disimpan ke disk.", "dim")
-        self.empty = _label("Belum ada teks yang disalin.", "dim")
+        self.empty = _label("Belum ada teks yang disalin.\n"
+                            "Teks yang Anda salin setelah Olympus berjalan muncul di sini.", "dim")
         self.empty.setAlignment(Qt.AlignCenter)
         row = QHBoxLayout()
         row.addWidget(self.status, 1)
@@ -411,6 +414,8 @@ class _InfoBridge(QObject):
 
 
 class SystemPage(QWidget):
+    COLUMNS = 4
+
     def __init__(self, copy_text, snapshot=info.snapshot):
         super().__init__()
         self.copy_text = copy_text
@@ -461,14 +466,18 @@ class SystemPage(QWidget):
         self.rows = rows
         while len(self.cards) < len(rows):
             b = _button("", "card")
+            fm = QFontMetrics(b.font())
+            b.setMinimumHeight(fm.lineSpacing() * 2 + 12)   # dua baris: label + nilai
             idx = len(self.cards)
             b.clicked.connect(lambda _=False, i=idx: self._copy(i))
-            self.grid.addWidget(b, idx // 3, idx % 3)
+            self.grid.addWidget(b, idx // self.COLUMNS, idx % self.COLUMNS)
             self.cards.append(b)
         for i, b in enumerate(self.cards):
             if i < len(rows):
                 label, value = rows[i]
-                b.setText(f"{label}\n{value}")
+                fm = QFontMetrics(b.font())
+                b.setText(f"{label}\n{fm.elidedText(value, Qt.ElideRight, 140)}")
+                b.setToolTip(value)
                 b.setVisible(True)
             else:
                 b.setVisible(False)

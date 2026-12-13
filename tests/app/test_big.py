@@ -165,6 +165,7 @@ def test_system_page_copies_value(qapp):
     page = SystemPage(copied.append, snapshot=lambda: [("Hostname", "PC-ITS-0421"), ("Alamat IP", "10.20.4.57")])
     page._show(page.snapshot())
     assert page.cards[0].text() == "Hostname\nPC-ITS-0421"
+    assert page.cards[0].minimumHeight() >= 2 * 12
     page.cards[1].click()
     page._copy_all()
     assert copied == ["10.20.4.57", "Hostname: PC-ITS-0421\nAlamat IP: 10.20.4.57"]
