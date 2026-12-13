@@ -9,6 +9,7 @@ from dataclasses import dataclass
 IDLE = (180, 30)        # tidak ada media
 COMPACT = (224, 34)     # ada media
 EXPANDED = (440, 104)   # kartu media saat di-hover/diklik
+CLOCK_CARD = (300, 84)  # kartu jam & tanggal saat tidak ada media
 LIP = (150, 5)          # mode Mengalah: garis tipis
 
 RADIUS_COMPACT = 17
@@ -38,14 +39,15 @@ class Shape:
 def notch_shape(has_media: bool, expand: float, yield_: float) -> Shape:
     """Bentuk notch untuk kombinasi kemajuan animasi.
 
-    expand: 0 = kecil, 1 = kartu media terbuka.
+    expand: 0 = kecil, 1 = kartu terbuka (kartu media, atau kartu jam kalau tidak ada media).
     yield_: 0 = normal, 1 = garis tipis (hanya berlaku saat tidak terbuka).
     """
+    card = EXPANDED if has_media else CLOCK_CARD
     expand = min(1.0, max(0.0, expand))
     yield_ = min(1.0, max(0.0, yield_)) * (1 - expand)
     base = COMPACT if has_media else IDLE
-    w = lerp(base[0], EXPANDED[0], expand)
-    h = lerp(base[1], EXPANDED[1], expand)
+    w = lerp(base[0], card[0], expand)
+    h = lerp(base[1], card[1], expand)
     r = lerp(RADIUS_COMPACT, RADIUS_EXPANDED, expand)
     w = lerp(w, LIP[0], yield_)
     h = lerp(h, LIP[1], yield_)

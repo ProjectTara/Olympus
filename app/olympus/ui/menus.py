@@ -1,0 +1,51 @@
+"""Submenu pengaturan notch. Dipakai menu tray dan menu klik kanan notch (menu yang sama)."""
+from __future__ import annotations
+
+from typing import Callable
+
+from PySide6.QtGui import QActionGroup
+from PySide6.QtWidgets import QMenu
+
+# (kunci pengaturan, judul submenu, [(nilai, label), ...])
+CHOICE_MENUS = [
+    ("jam_notch", "Jam di notch", [
+        ("selalu", "Selalu tampil"),
+        ("tanpa_media", "Hanya saat tidak ada media"),
+        ("mati", "Mati"),
+    ]),
+    ("monitor_notch", "Monitor", [
+        ("utama", "Monitor utama saja"),
+        ("semua", "Semua monitor"),
+    ]),
+    ("perilaku_notch", "Saat jendela menutupi notch", [
+        ("mengalah", "Mengalah jadi garis tipis (disarankan)"),
+        ("selalu_di_atas", "Tetap di atas"),
+    ]),
+    ("buka_kartu", "Buka kartu", [
+        ("arahkan", "Saat kursor diam di notch"),
+        ("klik", "Hanya saat diklik"),
+    ]),
+]
+
+
+def add_notch_settings(menu: QMenu, config, on_change: Callable[[str, object], None]):
+    show = menu.addAction("Tampilkan notch")
+    show.setCheckable(True)
+    show.setChecked(config["notch_aktif"])
+    show.toggled.connect(lambda on: on_change("notch_aktif", on))
+
+    for key, title, options in CHOICE_MENUS:
+        sub = menu.addMenu(title)
+        group = QActionGroup(sub)
+        for value, label in options:
+            act = sub.addAction(label)
+            act.setCheckable(True)
+            act.setChecked(config[key] == value)
+            act.triggered.connect(lambda _=False, k=key, v=value: on_change(k, v))
+            group.addAction(act)
+        if key == "jam_notch":
+            sub.addSeparator()
+            sec = sub.addAction("Tampilkan detik")
+            sec.setCheckable(True)
+            sec.setChecked(config["jam_detik"])
+            sec.toggled.connect(lambda on: on_change("jam_detik", on))

@@ -6,6 +6,14 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 ## [Belum dirilis]
 
 ### Ditambahkan
+- Jam di notch (selalu / hanya saat tidak ada media / mati, opsi detik) dan kartu jam + tanggal
+  berbahasa Indonesia saat tidak ada media.
+- Notch per monitor (monitor utama atau semua monitor), mengikuti monitor yang dicolok/dicabut
+  dan perubahan DPI. Layar penuh dideteksi per monitor; jendela dimaksimalkan bukan layar penuh.
+- Niat hover: kartu terbuka setelah kursor diam ±0,3 detik; opsi "Hanya saat diklik".
+- Klik kanan notch membuka menu pengaturan; petunjuk singkat saat pertama kali berjalan.
+- Tombol putar/jeda langsung mengubah tampilan tanpa menunggu SMTC.
+- Kartu media tanpa timeline menampilkan "Sedang diputar"/"Dijeda" dan jam, bukan bar kosong.
 - Notch kecil di tengah atas layar dengan sampul dan equalizer, dan kartu media saat
   di-hover/diklik (judul, artis, sumber, progres, mundur / putar-jeda / maju) lewat Windows SMTC.
 - Mode Mengalah: notch jadi garis 4 px yang klik-tembus saat jendela aktif menyentuh

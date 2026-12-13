@@ -8,11 +8,12 @@ import logging
 import threading
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Qt
-from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
 from .. import APP_NAME, VERSION, update_client
+from .menus import add_notch_settings
 from olympus_launcher import EXIT_RESTART
 from olympus_launcher.state import Layout
 
@@ -43,8 +44,8 @@ class _Bridge(QObject):
 
 
 class TrayApp:
-    def __init__(self, app: QApplication, layout: Layout, config, notch=None):
-        self.app, self.layout, self.config, self.notch = app, layout, config, notch
+    def __init__(self, app: QApplication, layout: Layout, config, notches=None):
+        self.app, self.layout, self.config, self.notches = app, layout, config, notches
         self.busy = False
         self.bridge = _Bridge()
         self.bridge.checked.connect(self._on_checked)
@@ -55,9 +56,11 @@ class TrayApp:
         title.setEnabled(False)
         self.menu.addAction(title)
         self.menu.addSeparator()
-        if self.notch is not None:
-            self._build_notch_menu()
+        if self.notches is not None:
+            add_notch_settings(self.menu, self.config, self._on_setting)
             self.menu.addSeparator()
+            # Klik kanan notch membuka menu yang sama dengan ikon tray.
+            self.notches.menu_requested.connect(lambda pos: self.menu.popup(pos))
         self.act_check = self.menu.addAction("Cek update")
         self.act_check.triggered.connect(lambda: self.check(manual=True))
         self.menu.addAction("Buka folder log").triggered.connect(self.open_logs)
@@ -92,30 +95,20 @@ class TrayApp:
             self.timer.start()
 
     # ------------------------------------------------------------ notch
-    def _build_notch_menu(self):
-        show = self.menu.addAction("Tampilkan notch")
-        show.setCheckable(True)
-        show.setChecked(self.config["notch_aktif"])
-        show.toggled.connect(self._toggle_notch)
-        sub = self.menu.addMenu("Perilaku notch")
-        group = QActionGroup(sub)
-        for value, label in (("mengalah", "Mengalah ke jendela (disarankan)"),
-                             ("selalu_di_atas", "Selalu di atas")):
-            act = sub.addAction(label)
-            act.setCheckable(True)
-            act.setChecked(self.config["perilaku_notch"] == value)
-            act.triggered.connect(lambda _=False, v=value: self._set_behavior(v))
-            group.addAction(act)
-
-    def _toggle_notch(self, on: bool):
-        self.config["notch_aktif"] = on
+    def _on_setting(self, key, value):
+        self.config[key] = value
         self.config.save()
-        self.notch.set_enabled(on)
+        self.notches.apply_config()
 
-    def _set_behavior(self, value: str):
-        self.config["perilaku_notch"] = value
+    def show_first_run_hint(self):
+        if self.config["sudah_lihat_petunjuk"] or self.tray is None:
+            return
+        self.tray.showMessage(
+            f"{APP_NAME} berjalan",
+            "Notch ada di tengah atas layar. Diamkan kursor di sana untuk membuka kartu; "
+            "klik kanan notch untuk pengaturan.", QSystemTrayIcon.Information, 10000)
+        self.config["sudah_lihat_petunjuk"] = True
         self.config.save()
-        self.notch.set_behavior(value)
 
     def _check_quit_request(self):
         if (self.layout.state / "quit-request").exists():

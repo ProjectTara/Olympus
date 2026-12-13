@@ -18,11 +18,19 @@ DEFAULTS: dict = {
     "interval_cek_jam": 6,
     "notch_aktif": True,
     "perilaku_notch": "mengalah",
+    "jam_notch": "selalu",
+    "jam_detik": False,
+    "monitor_notch": "utama",
+    "buka_kartu": "arahkan",
+    "sudah_lihat_petunjuk": False,
 }
 
 # Nilai yang diizinkan untuk pengaturan berbentuk pilihan.
 CHOICES: dict[str, tuple] = {
     "perilaku_notch": ("mengalah", "selalu_di_atas"),
+    "jam_notch": ("selalu", "tanpa_media", "mati"),
+    "monitor_notch": ("utama", "semua"),
+    "buka_kartu": ("arahkan", "klik"),
 }
 
 

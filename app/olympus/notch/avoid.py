@@ -24,6 +24,18 @@ def overlaps(a: Rect, b: Rect) -> bool:
     return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
 
 
+def covers(window: Rect, monitor: Rect) -> bool:
+    """Jendela menutupi seluruh monitor (layar penuh di monitor itu)."""
+    return (window[0] <= monitor[0] and window[1] <= monitor[1]
+            and window[2] >= monitor[2] and window[3] >= monitor[3])
+
+
+def centered_top(monitor: Rect, width: int, height: int) -> Rect:
+    """Kotak selebar `width` di tengah atas `monitor` (semua dalam piksel fisik)."""
+    left = monitor[0] + (monitor[2] - monitor[0] - width) // 2
+    return (left, monitor[1], left + width, monitor[1] + height)
+
+
 def decide(foreground: Rect | None, notch: Rect, *, same_monitor: bool,
            fullscreen: bool, ignored: bool) -> str:
     if fullscreen:
@@ -51,7 +63,7 @@ if sys.platform == "win32":
     DWMWA_EXTENDED_FRAME_BOUNDS = 9
     DWMWA_CLOAKED = 14
     MONITOR_DEFAULTTONEAREST = 2
-    QUNS_FULLSCREEN = {2, 3, 4}  # busy, D3D layar penuh, mode presentasi
+    QUNS_PRESENTATION = 4
     IGNORED_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
                        "Windows.UI.Core.CoreWindow"}
 
@@ -80,11 +92,25 @@ if sys.platform == "win32":
         _user32.GetClassNameW(hwnd, buf, 256)
         return buf.value
 
-    def is_fullscreen_app() -> bool:
+    def presentation_mode() -> bool:
+        """Mode presentasi Windows (berlaku untuk semua monitor)."""
         state = ctypes.c_int(0)
         if _shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
             return False
-        return state.value in QUNS_FULLSCREEN
+        return state.value == QUNS_PRESENTATION
+
+    class _MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT),
+                    ("dwFlags", wt.DWORD)]
+
+    def monitor_rect(hwnd) -> Rect:
+        """Kotak monitor tempat jendela berada, dalam piksel fisik."""
+        info = _MONITORINFO()
+        info.cbSize = ctypes.sizeof(info)
+        mon = _user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+        _user32.GetMonitorInfoW(mon, ctypes.byref(info))
+        r = info.rcMonitor
+        return (r.left, r.top, r.right, r.bottom)
 
     class WinAvoider:
         """Memanggil `on_mode(mode)` saat mode berubah. Harus dibuat di thread GUI."""
@@ -122,15 +148,21 @@ if sys.platform == "win32":
                 self._on_mode(mode)
 
         def _decide(self) -> str:
-            fullscreen = is_fullscreen_app()
+            presenting = presentation_mode()
             hwnd = _user32.GetForegroundWindow()
             if not hwnd or not _user32.IsWindowVisible(hwnd) or _user32.IsIconic(hwnd):
                 return decide(None, self._normal_rect(), same_monitor=True,
-                              fullscreen=fullscreen, ignored=True)
+                              fullscreen=presenting, ignored=True)
             ignored = _cloaked(hwnd) or _class_name(hwnd) in IGNORED_CLASSES
             same = (_user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
                     == _user32.MonitorFromWindow(self._notch, MONITOR_DEFAULTTONEAREST))
-            return decide(_frame_rect(hwnd), self._normal_rect(), same_monitor=same,
+            fg = _frame_rect(hwnd)
+            # Layar penuh dihitung per monitor: video layar penuh di monitor 2
+            # tidak menyembunyikan notch di monitor 1. Jendela yang dimaksimalkan
+            # (IsZoomed) bukan layar penuh walaupun menutupi monitor tanpa taskbar.
+            fullscreen = presenting or (same and not ignored and not _user32.IsZoomed(hwnd)
+                                        and covers(fg, monitor_rect(self._notch)))
+            return decide(fg, self._normal_rect(), same_monitor=same,
                           fullscreen=fullscreen, ignored=ignored)
 
         def close(self):
@@ -141,6 +173,4 @@ if sys.platform == "win32":
 
 else:
     WinAvoider = None
-
-    def is_fullscreen_app() -> bool:
-        return False
+    monitor_rect = None

@@ -12,8 +12,8 @@ di folder pengguna, dan diperbarui lewat Git ke tag rilis yang ditandatangani.
 Setiap push ke `main` membuat prerelease **pratinjau** di halaman
 [Releases](https://github.com/ProjectTara/Olympus/releases/tag/pratinjau):
 
-- `Olympus-Setup-v0.2.1-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
-- `Olympus-portable-v0.2.1-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
+- `Olympus-Setup-v0.3.0-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
+- `Olympus-portable-v0.3.0-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
 - `SHA256SUMS.txt`: hash untuk mencocokkan unduhan.
 
 Ini bukan rilis resmi. Exe belum ditandatangani, dan update dari GitHub ditolak sampai
@@ -30,7 +30,15 @@ Memasang pratinjau baru di atas yang lama aman: versi lama disimpan untuk rollba
   dimaksimalkan), notch jadi garis 4 px dan klik tembus ke tab di bawahnya. Diamkan
   kursor di tepi atas tengah ±0,3 detik untuk memunculkannya sementara.
 - **Layar penuh** (F11, video, presentasi): notch disembunyikan.
-- Menu tray: **Tampilkan notch** dan **Perilaku notch** (Mengalah / Selalu di atas).
+- **Jam** di notch (format 24 jam, `18.42`). Tanpa media, kartu yang terbuka berisi jam besar
+  dan tanggal ("Minggu, 13 Desember 2026").
+- **Beberapa monitor:** notch di monitor utama saja, atau satu notch di setiap monitor.
+  Monitor yang dicolok/dicabut dan perubahan skala DPI ditangani otomatis. Mode Mengalah dan
+  layar penuh dihitung per monitor (video layar penuh di monitor 2 tidak menyembunyikan notch di monitor 1).
+- **Niat hover:** kartu baru terbuka kalau kursor diam ±0,3 detik di notch, bukan saat kursor
+  sekadar lewat menuju tab. Bisa diganti jadi "Hanya saat diklik".
+- **Klik kanan notch** membuka menu yang sama dengan ikon tray: Tampilkan notch, Jam di notch
+  (+ detik), Monitor, Saat jendela menutupi notch, Buka kartu.
 
 Uji manual setelah memasang:
 1. Putar lagu di Spotify atau video YouTube. Notch menampilkan sampul dan equalizer.
