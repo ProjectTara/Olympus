@@ -332,13 +332,11 @@ m.apply_config()
 app.processEvents()
 out["semua"] = sorted((s.name(), w.x(), w.y(), w.width()) for s, w in m.windows.items())
 print(json.dumps(out), flush=True)
-print("tahap: shutdown", file=sys.stderr, flush=True)
-m.shutdown()
-print("tahap: processEvents", file=sys.stderr, flush=True)
-app.processEvents()
-print("tahap: selesai", file=sys.stderr, flush=True)
+# Langsung keluar: platform offscreen Qt dengan banyak layar kadang crash saat jendela
+# dibongkar di Windows (tidak terjadi di platform "windows" asli). Penghapusan jendela
+# sudah dites di dalam proses lewat fixture `manager`.
 import os
-os._exit(0)  # hindari urutan pembongkaran objek Qt saat interpreter keluar
+os._exit(0)
 """
 
 
