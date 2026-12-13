@@ -64,11 +64,15 @@ def remove_appbars(state_dir) -> int:
                         ("uCallbackMessage", wintypes.UINT), ("uEdge", wintypes.UINT),
                         ("rc", wintypes.RECT), ("lParam", wintypes.LPARAM)]
 
+        # Prototipe sendiri: jangan bergantung pada argtypes global yang mungkin
+        # sudah diatur modul lain untuk struktur APPBARDATA yang berbeda kelasnya.
+        sh_appbar = ctypes.WINFUNCTYPE(ctypes.c_size_t, wintypes.DWORD, ctypes.c_void_p)(
+            ("SHAppBarMessage", ctypes.windll.shell32))
         for h in hwnds:
             d = APPBARDATA()
             d.cbSize = ctypes.sizeof(d)
             d.hWnd = int(h)
-            ctypes.windll.shell32.SHAppBarMessage(1, ctypes.byref(d))  # ABM_REMOVE
+            sh_appbar(1, ctypes.addressof(d))  # ABM_REMOVE
             removed += 1
     path.unlink(missing_ok=True)
     return removed

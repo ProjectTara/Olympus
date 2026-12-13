@@ -40,8 +40,12 @@ if sys.platform == "win32":
     ABN_POSCHANGED, ABN_FULLSCREENAPP = 1, 2
     _shell32 = ctypes.windll.shell32
     _user32 = ctypes.windll.user32
-    _shell32.SHAppBarMessage.restype = ctypes.c_size_t
-    _shell32.SHAppBarMessage.argtypes = [wt.DWORD, ctypes.POINTER(APPBARDATA)]
+    # Prototipe lokal (bukan argtypes global di shell32.SHAppBarMessage).
+    _sh_appbar = ctypes.WINFUNCTYPE(ctypes.c_size_t, wt.DWORD, ctypes.c_void_p)(
+        ("SHAppBarMessage", _shell32))
+
+    def _appbar(msg: int, d: "APPBARDATA") -> int:
+        return _sh_appbar(msg, ctypes.addressof(d))
     CALLBACK_MSG = _user32.RegisterWindowMessageW("OlympusAppBar")
 
     def _abd(hwnd) -> APPBARDATA:
@@ -78,7 +82,7 @@ class StripWindow(QWidget):
     def shutdown(self):
         self._timer.stop()
         if sys.platform == "win32" and self._registered:
-            _shell32.SHAppBarMessage(ABM_REMOVE, ctypes.byref(_abd(int(self.winId()))))
+            _appbar(ABM_REMOVE, _abd(int(self.winId())))
             self._registered = False
             self._record(remove=True)
         self.hide()
@@ -93,7 +97,7 @@ class StripWindow(QWidget):
     def _register(self):
         d = _abd(int(self.winId()))
         d.uCallbackMessage = CALLBACK_MSG
-        if not _shell32.SHAppBarMessage(ABM_NEW, ctypes.byref(d)):
+        if not _appbar(ABM_NEW, d):
             log.warning("AppBar gagal didaftarkan; strip tetap tampil tanpa memesan ruang")
             return
         self._registered = True
@@ -108,9 +112,9 @@ class StripWindow(QWidget):
         d = _abd(hwnd)
         d.uEdge = ABE_TOP
         d.rc = wt.RECT(mon[0], mon[1], mon[2], mon[1] + height)
-        _shell32.SHAppBarMessage(ABM_QUERYPOS, ctypes.byref(d))
+        _appbar(ABM_QUERYPOS, d)
         d.rc.bottom = d.rc.top + height
-        _shell32.SHAppBarMessage(ABM_SETPOS, ctypes.byref(d))
+        _appbar(ABM_SETPOS, d)
         _user32.SetWindowPos(hwnd, None, d.rc.left, d.rc.top, d.rc.right - d.rc.left,
                              d.rc.bottom - d.rc.top, 0x0010 | 0x0004)  # NOACTIVATE | NOZORDER
 
