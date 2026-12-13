@@ -28,6 +28,7 @@ DEFAULTS: dict = {
     "taskbar_aktif": False,
     "sudah_lihat_petunjuk_taskbar": False,
     "monitor_taskbar": "semua",
+    "tombol_win_mulai": False,   # tombol Win di keyboard membuka Menu Mulai Olympus
 }
 
 # Nilai yang diizinkan untuk pengaturan berbentuk pilihan.

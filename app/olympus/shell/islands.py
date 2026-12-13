@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from PySide6.QtCore import QFileInfo, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QRegion
+from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from PySide6.QtWidgets import QFileIconProvider, QMenu, QToolTip, QWidget
 
 from ..notch import avoid
@@ -96,7 +96,7 @@ def resolve_lnk(path: str) -> str:
 class IslandsWindow(QWidget):
     emergency = Signal()           # Ctrl+Alt+Shift+T
     explorer_restarted = Signal()  # pesan TaskbarCreated: Explorer dimulai ulang
-    peek_toggled = Signal(bool)
+    peek_requested = Signal()   # tombol ^ diklik; status dipegang ShellManager
     start_requested = Signal(QPoint, object)   # titik jangkar (global), layar
 
     def __init__(self, screen, pins: PinStore, api=winapi, state_dir=None, hotkey: bool = True):
@@ -130,8 +130,6 @@ class IslandsWindow(QWidget):
         self._status_timer.timeout.connect(self.refresh_status)
         self._clock = QTimer(self, interval=15_000)
         self._clock.timeout.connect(self.update)
-        self._peek_end = QTimer(self, singleShot=True, interval=20_000)
-        self._peek_end.timeout.connect(lambda: self.set_peek(False))
         self._hover_timer = QTimer(self, singleShot=True, interval=450)
         self._hover_timer.timeout.connect(self._open_preview)
         screen.geometryChanged.connect(lambda _g: self._place())
@@ -157,7 +155,7 @@ class IslandsWindow(QWidget):
             t.start()
 
     def shutdown(self):
-        for t in (self._poll, self._status_timer, self._clock, self._hover_timer, self._peek_end):
+        for t in (self._poll, self._status_timer, self._clock, self._hover_timer):
             t.stop()
         self._close_preview()
         if self.appbar is not None:
@@ -308,31 +306,34 @@ class IslandsWindow(QWidget):
             return
         if kind in ("start", "search"):
             # Menu Mulai Olympus. Start Windows selalu memunculkan taskbar asli.
-            self.start_requested.emit(self.mapToGlobal(self.layout_.left.topLeft()), self.screen_)
+            self.start_requested.emit(self.start_anchor(), self.screen_)
         elif kind == "status":
             self.api.press(winapi.VK_LWIN, winapi.KEY_A)
         elif kind == "clock":
             self.api.press(winapi.VK_LWIN, winapi.KEY_N)
         elif kind == "caret":
-            self.set_peek(not self.peeking)
+            self.peek_requested.emit()
         elif kind == "app":
             self.app_clicked(i)
 
-    def set_peek(self, on: bool):
-        """Tombol ^: tampilkan taskbar asli sebentar dan buka ikon tersembunyinya."""
-        if on == self.peeking:
-            return
-        self.peeking = on
-        self.peek_toggled.emit(on)
-        if on:
-            QTimer.singleShot(400, self.api.open_tray_overflow)
-            self._peek_end.start()
-        else:
-            self._peek_end.stop()
-        self.update()
+    def set_peek_visual(self, on: bool):
+        """Tampilan tombol ^ (aktif/tidak). Sama di semua monitor."""
+        if on != self.peeking:
+            self.peeking = on
+            self.update()
+
+    def caret_point(self) -> QPoint:
+        caret, _status, _clock = self._status_rects()
+        return self.mapToGlobal(caret.center())
+
+    def start_anchor(self) -> QPoint:
+        return self.mapToGlobal(self.layout_.left.topLeft())
+
+    def is_primary(self) -> bool:
+        return self.screen_ is QGuiApplication.primaryScreen()
 
     TOOLTIPS = {"start": "Mulai (klik kanan: Start Windows)", "search": "Cari aplikasi",
-                "caret": "Ikon tray aplikasi lain (taskbar Windows sementara)",
+                "caret": "Ikon tray aplikasi lain (taskbar Windows sementara, di monitor utama)",
                 "status": "Pengaturan cepat (Win+A) · gulir: volume",
                 "clock": "Notifikasi & kalender (Win+N)"}
 

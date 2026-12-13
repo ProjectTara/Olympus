@@ -13,13 +13,14 @@ import logging
 import threading
 import time
 
-from PySide6.QtCore import QFileInfo, QObject, QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QFileInfo, QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath
 from PySide6.QtWidgets import (QFileIconProvider, QHBoxLayout, QLabel, QLineEdit, QListView,
-                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
+                               QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
 from . import apps, winapi
+from ..ui import dialogs
 from .islands import letter_icon
 
 log = logging.getLogger("olympus.shell.start")
@@ -172,6 +173,16 @@ class StartPanel(QWidget):
         self.activateWindow()
         self.search.setFocus()
         self._opened_at = time.monotonic()
+        QTimer.singleShot(60, self._ensure_focus)
+
+    def _ensure_focus(self):
+        """Windows bisa menolak memberi fokus ke proses yang tidak sedang di depan (mis.
+        dibuka lewat tombol Win). Tanpa fokus, ketikan tidak masuk ke kotak cari."""
+        if self.isVisible() and not self.isActiveWindow() and self.api is not None \
+                and hasattr(self.api, "activate"):
+            self._opened_at = time.monotonic()
+            self.api.activate(int(self.winId()))
+            self.search.setFocus()
 
     def toggle_at(self, anchor: QPoint, screen):
         # klik tombol Mulai saat panel terbuka: panel sudah tertutup karena kehilangan
@@ -238,10 +249,10 @@ class StartPanel(QWidget):
         self.launch_item(self.list.currentItem() or (self.list.item(0) if self.list.count() else None))
 
     # ------------------------------------------------------------ daya
-    def _confirm(self, text: str) -> bool:
+    def _confirm(self, text: str, yes: str) -> bool:
         self._modal = True
         try:
-            return QMessageBox.question(self, "Olympus", text) == QMessageBox.Yes
+            return dialogs.ask(self, text, yes=yes, no="Batal")
         finally:
             self._modal = False
             self.hide()
@@ -255,15 +266,15 @@ class StartPanel(QWidget):
         self.api.lock_workstation()
 
     def _sign_out(self):
-        if self._confirm("Keluar dari akun Windows? Simpan pekerjaan Anda dulu."):
+        if self._confirm("Keluar dari akun Windows? Simpan pekerjaan Anda dulu.", "Ya, keluar akun"):
             self.api.sign_out()
 
     def _restart(self):
-        if self._confirm("Mulai ulang komputer sekarang? Simpan pekerjaan Anda dulu."):
+        if self._confirm("Mulai ulang komputer sekarang? Simpan pekerjaan Anda dulu.", "Ya, mulai ulang"):
             self.api.power("restart")
 
     def _shutdown(self):
-        if self._confirm("Matikan komputer sekarang? Simpan pekerjaan Anda dulu."):
+        if self._confirm("Matikan komputer sekarang? Simpan pekerjaan Anda dulu.", "Ya, matikan"):
             self.api.power("shutdown")
 
     def paintEvent(self, _e):

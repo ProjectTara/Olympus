@@ -11,9 +11,11 @@ aplikasi di semua taskbar"). Monitor yang dicolok/dicabut ditangani otomatis.
 from __future__ import annotations
 
 import logging
+import sys
 
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QCursor, QGuiApplication
+from PySide6.QtWidgets import QToolTip
 
 from . import winapi
 from .islands import IslandsWindow, resolve_lnk
@@ -21,6 +23,10 @@ from .pins import PinStore
 from .taskbar import NativeTaskbar
 
 log = logging.getLogger("olympus.shell")
+
+PEEK_SECONDS = 20          # taskbar asli kembali tersembunyi setelah ini...
+PEEK_TICK_MS = 500         # ...dihitung hanya selama kursor TIDAK di taskbar/panel ikon
+OVERFLOW_DELAY_MS = 450    # jeda Win+B (fokus tray) lalu Enter (buka ikon tersembunyi)
 
 
 class ShellManager(QObject):
@@ -36,8 +42,13 @@ class ShellManager(QObject):
         self.windows: dict[object, IslandsWindow] = {}
         self.catalog = None
         self.start_panel = None
+        self.winkey = None
         self._guard = QTimer(self, interval=1000)   # sembunyikan lagi kalau Explorer memunculkan
         self._guard.timeout.connect(self.taskbar.ensure_hidden)
+        self.peeking = False
+        self.peek_left = 0.0
+        self._peek_tick = QTimer(self, interval=PEEK_TICK_MS)
+        self._peek_tick.timeout.connect(self._on_peek_tick)
         self._rebuild_soon = QTimer(self, singleShot=True, interval=500)
         self._rebuild_soon.timeout.connect(self._restart)
         app = QGuiApplication.instance()
@@ -80,17 +91,79 @@ class ShellManager(QObject):
         for i, screen in enumerate(screens):
             self._add(screen, hotkey=(i == 0))
         self._guard.start()
+        self.apply_winkey()
 
     def _add(self, screen, hotkey: bool):
         w = IslandsWindow(screen, self.pins, self.api, self.layout.state if self.layout else None,
                           hotkey=hotkey)
         w.emergency.connect(self.emergency)
         w.explorer_restarted.connect(self._rebuild_soon.start)
-        w.peek_toggled.connect(self.taskbar.peek)
+        w.peek_requested.connect(lambda w=w: self.toggle_peek(w))
+        w.set_peek_visual(self.peeking)
         w.start_requested.connect(self.toggle_start)
         w.start()
         self.windows[screen] = w
         log.info("pulau taskbar dibuat di monitor %s", screen.name())
+
+    # ------------------------------------------------------------ tombol ^
+    def toggle_peek(self, source=None):
+        self.set_peek(not self.peeking, source)
+
+    def set_peek(self, on: bool, source=None):
+        """Satu status untuk semua monitor. Ikon tray aplikasi lain hanya ada di taskbar
+        monitor utama, jadi taskbar itu yang selalu dimunculkan."""
+        if on == self.peeking or (on and not self.active):
+            return
+        self.peeking = on
+        self.taskbar.peek(on)
+        for w in self.windows.values():
+            w.set_peek_visual(on)
+        if on:
+            self.peek_left = PEEK_SECONDS
+            self._peek_tick.start()
+            self.api.focus_tray()
+            QTimer.singleShot(OVERFLOW_DELAY_MS, self._open_overflow)
+            if source is not None and not source.is_primary():
+                QToolTip.showText(source.caret_point(),
+                                  "Ikon tray Windows dibuka di monitor utama.", source)
+        else:
+            self._peek_tick.stop()
+
+    def _open_overflow(self):
+        if self.peeking and not self.api.open_overflow_if_safe():
+            log.info("panel ikon tersembunyi tidak dibuka otomatis (fokus/tombol tidak ada)")
+
+    def _on_peek_tick(self):
+        if self.api.cursor_over_shell():
+            self.peek_left = PEEK_SECONDS      # sedang dipakai: hitung ulang dari awal
+            return
+        self.peek_left -= PEEK_TICK_MS / 1000
+        if self.peek_left <= 0:
+            self.set_peek(False)
+
+    # ------------------------------------------------------------ tombol Win
+    def apply_winkey(self):
+        want = bool(self.active and self.config["tombol_win_mulai"])
+        if want and self.winkey is None:
+            from .winkey import WinKeyHook
+            self.winkey = WinKeyHook()
+            self.winkey.tapped.connect(self.start_from_keyboard)
+        if self.winkey is None:
+            return
+        if want and not self.winkey.installed:
+            if not self.winkey.install() and sys.platform == "win32":
+                self.notify.emit("Tombol Win tidak bisa diambil alih (ditolak Windows atau "
+                                 "antivirus). Klik tombol Mulai di pulau kiri.")
+        elif not want and self.winkey.installed:
+            self.winkey.uninstall()
+
+    def start_from_keyboard(self):
+        """Ketukan Win: buka Menu Mulai di monitor tempat kursor berada."""
+        if not self.windows:
+            return
+        screen = QGuiApplication.screenAt(QCursor.pos())
+        w = self.windows.get(screen) or next(iter(self.windows.values()))
+        self.toggle_start(w.start_anchor(), w.screen_)
 
     def toggle_start(self, anchor, screen):
         if self.start_panel is None:
@@ -100,7 +173,10 @@ class ShellManager(QObject):
         self.start_panel.toggle_at(anchor, screen)
 
     def disable(self):
+        self.set_peek(False)
         self._guard.stop()
+        if self.winkey is not None:
+            self.winkey.uninstall()
         if self.start_panel is not None:
             self.start_panel.hide()
         for w in list(self.windows.values()):

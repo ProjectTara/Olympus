@@ -58,8 +58,18 @@ class FakeApi:
     def press(self, *vks):
         self.calls.append(("press",) + vks)
 
-    def open_tray_overflow(self):
-        self.calls.append(("overflow",))
+    over_shell = False
+    overflow_ok = True
+
+    def focus_tray(self):
+        self.calls.append(("focus_tray",))
+
+    def open_overflow_if_safe(self):
+        self.calls.append(("overflow", self.overflow_ok))
+        return self.overflow_ok
+
+    def cursor_over_shell(self):
+        return self.over_shell
 
     def lock_workstation(self):
         self.calls.append(("lock",))
@@ -228,16 +238,16 @@ def test_islands_clicks(islands):
 def test_islands_pin_and_peek(islands):
     w, api, app = islands
     got = []
-    w.peek_toggled.connect(got.append)
+    w.peek_requested.connect(lambda: got.append(1))
     caret, _, _ = w._status_rects()
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QMouseEvent
     pos = QPointF(caret.center())
     w.mouseReleaseEvent(QMouseEvent(QMouseEvent.Type.MouseButtonRelease, pos, pos,
                                     Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
-    assert got == [True]
-    w._peek_end.timeout.emit()                    # selesai otomatis setelah 20 detik
-    assert got == [True, False]
+    assert got == [1] and w.peeking is False      # status dipegang ShellManager
+    w.set_peek_visual(True)
+    assert w.peeking and not w.grab().isNull()
     w.pins.pin(CHROME, "Chrome")
     w.refresh(force=True)
     assert [e.pin is not None for e in w.entries] == [True, True]
@@ -260,6 +270,37 @@ def test_shell_manager_toggle_and_emergency(qapp_shell, tmp_path):
     cfg["monitor_taskbar"] = "utama"
     m.apply_config(force=True)
     assert m.active and api.last_primary_only is True
+    # tombol ^: satu status, hitung mundur berhenti selama kursor di taskbar/panel ikon
+    from olympus.shell import manager as mgr
+    w = next(iter(m.windows.values()))
+    w.peek_requested.emit()
+    assert m.peeking and w.peeking and api.visible and api.autohide is False
+    assert ("focus_tray",) in api.calls
+    api.over_shell = True
+    for _ in range(100):
+        m._on_peek_tick()
+    assert m.peeking and m.peek_left == mgr.PEEK_SECONDS
+    api.over_shell = False
+    for _ in range(int(mgr.PEEK_SECONDS * 1000 / mgr.PEEK_TICK_MS)):
+        m._on_peek_tick()
+    assert not m.peeking and not w.peeking and not api.visible and api.autohide
+    m._open_overflow()                                 # terlambat: tidak menekan Enter
+    assert ("overflow", True) not in api.calls
+    w.peek_requested.emit()
+    m._open_overflow()
+    assert api.calls[-1] == ("overflow", True)
+    w.peek_requested.emit()                            # klik kedua: selesai
+    assert not m.peeking
+    # opsi tombol Win (hook hanya dipasang di Windows)
+    cfg["tombol_win_mulai"] = True
+    m.apply_winkey()
+    assert m.winkey is not None
+    m.start_from_keyboard()
+    assert m.start_panel is not None and m.start_panel.isVisible()
+    m.start_panel.hide()
+    cfg["tombol_win_mulai"] = False
+    m.apply_winkey()
+    assert not m.winkey.installed
     notes = []
     m.notify.connect(notes.append)
     m.emergency()
@@ -293,6 +334,10 @@ cfg["taskbar_aktif"] = True
 m = ShellManager(cfg, None, FakeApi())
 m.apply_config()
 out = {"semua": sorted((s.name(), w.y() + w.height(), w.width(), w.hotkey) for s, w in m.windows.items())}
+second = [w for w in m.windows.values() if not w.is_primary()][0]
+second.peek_requested.emit()                 # ^ di monitor 2: semua pulau ikut aktif
+out["peek"] = sorted((s.name(), w.peeking) for s, w in m.windows.items())
+m.set_peek(False)
 cfg["monitor_taskbar"] = "utama"
 m.apply_config(force=True)
 out["utama"] = sorted((s.name(), w.width()) for s, w in m.windows.items())
@@ -324,3 +369,4 @@ def test_islands_on_every_monitor(tmp_path):
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out["semua"] == [["Laptop", 1080, 1920, True], ["Monitor2", 1240, 2560, False]]
     assert out["utama"] == [["Laptop", 1920]]
+    assert out["peek"] == [["Laptop", True], ["Monitor2", True]]

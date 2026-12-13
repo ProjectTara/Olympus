@@ -3,6 +3,15 @@
 Saat pertama kali, pin diimpor dari pin taskbar Windows pengguna:
 %APPDATA%\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\*.lnk
 (folder milik pengguna sendiri, tanpa admin).
+
+Sesudahnya folder itu diikuti dua arah:
+  - .lnk baru (disematkan di Windows) ikut masuk, kecuali yang pernah dilepas di Olympus;
+  - .lnk yang hilang (dilepas di Windows) ikut dilepas di Olympus.
+Pin yang ditambahkan dari Olympus sendiri (bukan dari folder itu) tidak disentuh.
+
+Format pins.json lama (v0.5.0/v0.5.1) tidak mencatat pin yang dilepas. Saat
+dimigrasi, .lnk yang tidak ada di daftar dan lebih lama dari pins.json dianggap
+pernah dilepas pengguna; yang lebih baru dianggap pin baru.
 """
 from __future__ import annotations
 
@@ -24,6 +33,17 @@ def windows_pin_folder() -> Path | None:
     return Path(appdata) / "Microsoft" / "Internet Explorer" / "Quick Launch" / "User Pinned" / "TaskBar"
 
 
+def _norm(path: str) -> str:
+    return os.path.normcase(os.path.normpath(path)).replace("/", "\\").lower()
+
+
+def _mtime(path: str) -> float:
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return 0.0
+
+
 class PinStore:
     def __init__(self, path: Path | None, resolve_lnk: Callable[[str], str] | None = None):
         self.path = Path(path) if path else None
@@ -32,6 +52,7 @@ class PinStore:
         self.unpinned: set[str] = set()   # dilepas pengguna: jangan diimpor ulang
         self._folder_mtime = None
         self.windows_folder: Path | None = None   # diisi load(); None = tidak disinkronkan
+        self._legacy_cutoff: float | None = None  # mtime pins.json format lama (migrasi)
 
     def load(self, import_from: Path | None = None) -> "PinStore":
         self.windows_folder = import_from if import_from is not None else windows_pin_folder()
@@ -45,6 +66,8 @@ class PinStore:
             self.pins = [Pin(p.get("path", ""), p.get("target", ""), p.get("name", ""))
                          for p in data.get("pins", []) if isinstance(p, dict) and p.get("path")]
             self.unpinned = set(x for x in data.get("dilepas", []) if isinstance(x, str))
+            if "dilepas" not in data:
+                self._legacy_cutoff = self.path.stat().st_mtime
         else:
             self.pins = self.import_windows_pins(import_from)
             self.save()
@@ -71,8 +94,8 @@ class PinStore:
             ensure_ascii=False, indent=1))
 
     def sync_windows_pins(self, folder: Path | None = None) -> int:
-        """Tambahkan pin yang baru disematkan di taskbar Windows (mis. Steam), kecuali
-        yang pernah dilepas di Olympus. Hanya membaca ulang kalau folder berubah."""
+        """Ikuti folder pin taskbar Windows: tambah yang baru, lepas yang hilang.
+        Hanya membaca ulang kalau folder berubah. Kembali: jumlah perubahan."""
         folder = folder if folder is not None else self.windows_folder
         if folder is None or not folder.is_dir():
             return 0
@@ -80,16 +103,38 @@ class PinStore:
         if mtime == self._folder_mtime:
             return 0
         self._folder_mtime = mtime
+        current = self.import_windows_pins(folder)
+        here = {_norm(p.path) for p in current}
+
+        # 1. Dilepas di Windows: lepas juga di Olympus (hanya pin yang berasal dari folder).
+        before = len(self.pins)
+        self.pins = [p for p in self.pins
+                     if not (_norm(str(Path(p.path).parent)) == _norm(str(folder))
+                             and _norm(p.path) not in here)]
+        removed = before - len(self.pins)
+        # Catatan "dilepas" hanya berlaku selama .lnk-nya masih ada; kalau pengguna
+        # menyematkan lagi di Windows nanti, itu keputusan baru dan ikut masuk.
+        keys_here = {p.key for p in current} | {app_key(p.path) for p in current}
+        self.unpinned &= keys_here
+
+        # 2. Disematkan di Windows: tambahkan (kecuali pernah dilepas di Olympus).
         added = 0
-        for pin in self.import_windows_pins(folder):
-            if not self.is_pinned(pin.key) and pin.key not in self.unpinned \
-                    and app_key(pin.path) not in self.unpinned:
-                self.pins.append(pin)
-                added += 1
-        if added:
-            log.info("%d pin baru dari taskbar Windows", added)
+        for pin in current:
+            if self.is_pinned(pin.key) or pin.key in self.unpinned \
+                    or app_key(pin.path) in self.unpinned:
+                continue
+            if self._legacy_cutoff is not None and _mtime(pin.path) <= self._legacy_cutoff:
+                self.unpinned.add(pin.key)   # migrasi: sudah ada sebelum, lalu dilepas pengguna
+                continue
+            self.pins.append(pin)
+            added += 1
+        migrated = self._legacy_cutoff is not None
+        self._legacy_cutoff = None
+        if added or removed or migrated:
+            log.info("sinkron pin Windows: +%d, -%d%s", added, removed,
+                     " (migrasi format lama)" if migrated else "")
             self.save()
-        return added
+        return added + removed
 
     def is_pinned(self, key: str) -> bool:
         return any(p.key == key for p in self.pins)

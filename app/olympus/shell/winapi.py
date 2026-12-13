@@ -58,6 +58,10 @@ if IS_WINDOWS:
     _FindWindowW = _fn(user32, "FindWindowW", wt.HWND, wt.LPCWSTR, wt.LPCWSTR)
     _FindWindowExW = _fn(user32, "FindWindowExW", wt.HWND, wt.HWND, wt.HWND, wt.LPCWSTR, wt.LPCWSTR)
     _keybd_event = _fn(user32, "keybd_event", None, wt.BYTE, wt.BYTE, wt.DWORD, ctypes.c_size_t)
+    _GetCursorPos = _fn(user32, "GetCursorPos", wt.BOOL, ctypes.POINTER(wt.POINT))
+    _WindowFromPoint = _fn(user32, "WindowFromPoint", wt.HWND, wt.POINT)
+    _GetAncestor = _fn(user32, "GetAncestor", wt.HWND, wt.HWND, wt.UINT)
+    _GetClassNameW = _fn(user32, "GetClassNameW", ctypes.c_int, wt.HWND, wt.LPWSTR, ctypes.c_int)
     _RegisterHotKey = _fn(user32, "RegisterHotKey", wt.BOOL, wt.HWND, ctypes.c_int, wt.UINT, wt.UINT)
     _UnregisterHotKey = _fn(user32, "UnregisterHotKey", wt.BOOL, wt.HWND, ctypes.c_int)
     _RegisterWindowMessageW = _fn(user32, "RegisterWindowMessageW", wt.UINT, wt.LPCWSTR)
@@ -261,11 +265,66 @@ def set_window_pos(hwnd: int, rect: tuple[int, int, int, int]):
 
 
 # ---------------------------------------------------------------- daya & tray
-def open_tray_overflow():
-    """Buka "Tampilkan ikon tersembunyi" di taskbar asli: Win+B memfokuskan area tray,
-    Enter membuka panelnya. Taskbar asli harus sedang terlihat."""
-    press(VK_LWIN, 0x42)   # Win+B
-    press(0x0D)            # Enter
+# Jendela milik shell yang boleh "ditempati" kursor selama tombol ^ aktif: taskbar asli,
+# panel ikon tersembunyi (Windows 10 dan 11), dan menu klik kanan ikon tray.
+SHELL_CLASSES = frozenset({
+    "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow",
+    "TopLevelWindowForOverflowXamlIsland", "Xaml_WindowedPopupClass", "#32768",
+})
+
+
+def is_shell_class(name: str) -> bool:
+    return name in SHELL_CLASSES
+
+
+def class_name(hwnd: int) -> str:
+    if not IS_WINDOWS or not hwnd:
+        return ""
+    buf = ctypes.create_unicode_buffer(256)
+    _GetClassNameW(hwnd, buf, 256)
+    return buf.value
+
+
+def cursor_over_shell() -> bool:
+    """True kalau kursor ada di atas taskbar asli atau panel ikon tersembunyinya."""
+    if not IS_WINDOWS:
+        return False
+    pt = wt.POINT()
+    if not _GetCursorPos(ctypes.byref(pt)):
+        return False
+    h = _WindowFromPoint(pt)
+    root = _GetAncestor(h, 2) if h else None   # GA_ROOT
+    return is_shell_class(class_name(root or h))
+
+
+def tray_has_overflow() -> bool:
+    """False kalau pengguna memilih "selalu tampilkan semua ikon" (tidak ada tombol
+    ikon tersembunyi; Enter setelah Win+B akan membuka ikon tray pertama)."""
+    if not IS_WINDOWS:
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Explorer") as k:
+            return winreg.QueryValueEx(k, "EnableAutoTray")[0] != 0
+    except OSError:
+        return True   # nilai tidak ada = bawaan Windows (ikon disembunyikan)
+
+
+def focus_tray():
+    """Win+B: fokus ke area tray taskbar asli (yang pertama: tombol ikon tersembunyi)."""
+    press(VK_LWIN, 0x42)
+
+
+def open_overflow_if_safe() -> bool:
+    """Tekan Enter hanya kalau fokus benar di taskbar asli dan ada tombol ikon tersembunyi.
+    Kalau tidak, Enter bisa membuka aplikasi lain (ikon tray pertama atau jendela aktif)."""
+    if not IS_WINDOWS:
+        return False
+    if class_name(foreground()) != "Shell_TrayWnd" or not tray_has_overflow():
+        return False
+    press(0x0D)
+    return True
 
 
 def lock_workstation():

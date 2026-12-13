@@ -74,6 +74,7 @@ class NativeTaskbar:
             return
         self.peeking = on
         self.api.set_autohide(not on)
+        # Hanya taskbar monitor utama: di sanalah ikon tray aplikasi lain berada.
         self.api.set_native_taskbar_visible(on, primary_only=True)
 
     def release(self):

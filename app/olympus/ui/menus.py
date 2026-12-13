@@ -42,6 +42,11 @@ def add_taskbar_setting(menu: QMenu, config, on_change: Callable[[str, object], 
         a.setChecked(config["monitor_taskbar"] == value)
         a.triggered.connect(lambda _=False, v=value: on_change("monitor_taskbar", v))
         group.addAction(a)
+    win = menu.addAction("Tombol Win membuka Menu Mulai Olympus")
+    win.setCheckable(True)
+    win.setChecked(config["tombol_win_mulai"])
+    win.setToolTip("Memakai hook keyboard. Matikan kalau antivirus kantor mempermasalahkannya.")
+    win.toggled.connect(lambda on: on_change("tombol_win_mulai", on))
     return act
 
 

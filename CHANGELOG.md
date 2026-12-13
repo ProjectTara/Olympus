@@ -5,6 +5,24 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (QA v0.5.3)
+- Semua dialog berbahasa Indonesia ("Ya, matikan" / "Batal", "Unduh sekarang" / "Nanti", ...);
+  tombol bawaan dialog Daya = Batal. Tes memastikan tidak ada lagi `QMessageBox` standar.
+- Tombol `^`: satu status untuk semua monitor (dulu per pulau, bisa tidak sinkron); di monitor
+  lain muncul petunjuk bahwa ikon tray dibuka di monitor utama.
+- Tombol `^`: hitung mundur 20 detik berhenti selama kursor di taskbar asli, panel ikon
+  tersembunyi, atau menu klik kanan ikon tray (dulu panel bisa tertutup saat masih dipakai).
+- Tombol `^`: Enter setelah Win+B hanya ditekan kalau fokus benar di taskbar dan Windows
+  memang punya tombol ikon tersembunyi.
+- Pin yang dilepas dari taskbar Windows ikut dilepas di Olympus.
+- Regresi upgrade dari v0.5.0/v0.5.1: pin yang dulu dilepas di Olympus tidak muncul lagi
+  (migrasi pins.json format lama).
+- Menu Mulai: kalau Windows menolak memberi fokus, panel diaktifkan ulang supaya ketikan masuk.
+
+### Ditambahkan (QA v0.5.3)
+- Opsi "Tombol Win membuka Menu Mulai Olympus" (mati secara bawaan): ketukan Win membuka Menu
+  Mulai Olympus tanpa memunculkan taskbar asli; kombinasi Win+E, Win+L, dll. tidak berubah.
+
 ### Ditambahkan (tahap 3B)
 - Menu Mulai Olympus: tombol Mulai/Cari membuka panel sendiri (cari aplikasi, semua aplikasi dari
   Start Menu + aplikasi Store, Pengaturan, Kunci, menu Daya: Keluar akun / Mulai ulang /

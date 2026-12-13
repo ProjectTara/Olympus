@@ -9,10 +9,11 @@ import threading
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Qt
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon,
+from PySide6.QtWidgets import (QApplication, QLabel, QMenu, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
 from .. import APP_NAME, VERSION, update_client
+from . import dialogs
 from .menus import add_notch_settings, add_taskbar_setting
 from olympus_launcher import EXIT_RESTART
 from olympus_launcher.state import Layout
@@ -105,6 +106,8 @@ class TrayApp:
         self.config.save()
         if key == "monitor_taskbar":
             self.shell.apply_config(force=True)
+        elif key == "tombol_win_mulai":
+            self.shell.apply_winkey()
         elif key == "taskbar_aktif":
             if value and not self.config["sudah_lihat_petunjuk_taskbar"]:
                 self.notify("Taskbar pengganti aktif. Kalau ada masalah, tekan Ctrl+Alt+Shift+T "
@@ -154,11 +157,10 @@ class TrayApp:
         status = result.get("status")
         if status == "update":
             tag = result["tag"]
-            ask = QMessageBox.question(
-                None, APP_NAME,
-                f"{APP_NAME} {tag} tersedia (sekarang {VERSION}).\n\n"
-                "Unduh dan verifikasi sekarang? Aplikasi tetap berjalan selama proses ini.")
-            if ask == QMessageBox.Yes:
+            if dialogs.ask(
+                    None, f"{APP_NAME} {tag} tersedia (sekarang {VERSION}).\n\n"
+                    "Unduh dan verifikasi sekarang? Aplikasi tetap berjalan selama proses ini.",
+                    yes="Unduh sekarang", no="Nanti"):
                 threading.Thread(
                     target=lambda: self.bridge.prepared.emit(
                         update_client.prepare(tag, result["sha"])), daemon=True).start()
@@ -177,11 +179,10 @@ class TrayApp:
             self.notify(f"Update ditolak: {result.get('message', 'tidak diketahui')}", error=True)
             return
         tag = result["tag"]
-        ask = QMessageBox.question(
-            None, APP_NAME,
-            f"{APP_NAME} {tag} sudah diverifikasi dan siap.\n\n"
-            "Mulai ulang sekarang? Kalau tidak, versi baru dipakai saat Olympus dibuka lagi.")
-        if ask == QMessageBox.Yes:
+        if dialogs.ask(
+                None, f"{APP_NAME} {tag} sudah diverifikasi dan siap.\n\n"
+                "Mulai ulang sekarang? Kalau tidak, versi baru dipakai saat Olympus dibuka lagi.",
+                yes="Mulai ulang Olympus", no="Nanti"):
             log.info("restart untuk memasang %s", tag)
             self.app.exit(EXIT_RESTART)
 
@@ -196,7 +197,7 @@ class TrayApp:
             icon = QSystemTrayIcon.Warning if error else QSystemTrayIcon.Information
             self.tray.showMessage(APP_NAME, text, icon, 6000)
         else:
-            QMessageBox.information(None, APP_NAME, text)
+            dialogs.info(None, text)
 
     def open_logs(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.layout.logs)))

@@ -104,3 +104,85 @@ def test_start_panel_search_and_launch(qapp_start, tmp_path):
     assert [a.text() for a in panel.power_menu.actions()] == ["Keluar akun", "Mulai ulang", "Matikan"]
     panel.hide()
     panel.deleteLater()
+
+
+def test_pin_sync_follows_windows_unpin(tmp_path):
+    folder = tmp_path / "TaskBar"
+    folder.mkdir()
+    for n in ("Brave", "Steam"):
+        (folder / f"{n}.lnk").write_text("")
+    store = PinStore(tmp_path / "pins.json").load(import_from=folder)
+    store.pin("C:\\Tools\\putty.exe", "PuTTY")          # pin dari Olympus sendiri
+    (folder / "Steam.lnk").unlink()                    # dilepas di taskbar Windows
+    os.utime(folder, (5, 5))
+    assert store.sync_windows_pins(folder) == 1
+    assert [p.name for p in store.pins] == ["Brave", "PuTTY"]
+    # dilepas di Olympus, lalu dilepas juga di Windows, lalu disematkan lagi di Windows
+    store.unpin(store.pins[0].key)
+    (folder / "Brave.lnk").unlink()
+    os.utime(folder, (6, 6))
+    store.sync_windows_pins(folder)
+    (folder / "Brave.lnk").write_text("")
+    os.utime(folder, (7, 7))
+    store.sync_windows_pins(folder)
+    assert [p.name for p in store.pins] == ["PuTTY", "Brave"]   # keputusan baru: ikut masuk
+
+
+def test_pin_migration_from_old_format(tmp_path):
+    folder = tmp_path / "TaskBar"
+    folder.mkdir()
+    for n in ("Brave", "Telegram"):
+        (folder / f"{n}.lnk").write_text("")
+        os.utime(folder / f"{n}.lnk", (100, 100))
+    # v0.5.0: Telegram diimpor lalu dilepas pengguna; formatnya belum punya "dilepas"
+    path = tmp_path / "pins.json"
+    path.write_text(json.dumps({"pins": [{"path": str(folder / "Brave.lnk"), "target": "",
+                                          "name": "Brave"}]}))
+    os.utime(path, (200, 200))
+    (folder / "Steam.lnk").write_text("")              # disematkan setelah itu (mtime sekarang)
+    store = PinStore(path).load(import_from=folder)
+    store.sync_windows_pins(folder)
+    assert [p.name for p in store.pins] == ["Brave", "Steam"]   # Telegram tidak kembali
+    saved = json.loads(path.read_text())
+    assert any(k.endswith("telegram.lnk") for k in saved["dilepas"])
+
+
+def test_win_tap_detector():
+    from olympus.shell.winkey import VK_LWIN, VK_RWIN, WinTapDetector
+    d = WinTapDetector()
+    assert d.feed(VK_LWIN, True) is False
+    assert d.feed(VK_LWIN, True) is False             # tahan: auto-repeat
+    assert d.feed(VK_LWIN, False) is True             # ketukan tunggal
+    d.feed(VK_LWIN, True)
+    d.feed(0x45, True)                                # Win+E
+    d.feed(0x45, False)
+    assert d.feed(VK_LWIN, False) is False
+    d.feed(VK_RWIN, True)
+    assert d.feed(0xE8, True, injected=True) is False  # tombol semu kita sendiri diabaikan
+    assert d.feed(VK_RWIN, False) is True
+    assert d.feed(VK_LWIN, False) is False            # lepas tanpa tekan (mis. setelah hook dipasang)
+
+
+def test_shell_class_names():
+    from olympus.shell.winapi import is_shell_class
+    assert is_shell_class("Shell_TrayWnd") and is_shell_class("TopLevelWindowForOverflowXamlIsland")
+    assert not is_shell_class("Chrome_WidgetWin_1") and not is_shell_class("Progman")
+
+
+@pytest.mark.gui
+def test_dialog_buttons_are_indonesian(qapp_start):
+    from olympus.ui.dialogs import build_question
+    box, yes, no = build_question(None, "Matikan komputer sekarang?", yes="Ya, matikan")
+    labels = [b.text() for b in box.buttons()]
+    assert sorted(labels) == ["Batal", "Ya, matikan"]
+    assert box.defaultButton() is no and box.escapeButton() is no
+    box.deleteLater()
+
+
+def test_no_untranslated_message_boxes():
+    """Tombol standar QMessageBox ("Yes"/"No"/"OK") tidak diterjemahkan: wajib lewat ui/dialogs."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2] / "app" / "olympus"
+    bad = [str(p.relative_to(root)) for p in root.rglob("*.py")
+           if p.name != "dialogs.py" and "QMessageBox" in p.read_text(encoding="utf-8")]
+    assert bad == []
