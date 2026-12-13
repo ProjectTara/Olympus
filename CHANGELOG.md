@@ -5,6 +5,19 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Ditambahkan (tahap 4: rilis bertanda tangan)
+- `scripts/release.py`: rilis dari laptop dengan `git tag -s` (SSH Ed25519, passphrase).
+  Memeriksa repo bersih, versi naik, CHANGELOG, kunci tepercaya, CI hijau, manifest, lalu
+  memverifikasi tag dengan kode peluncur sebelum push dan memastikan aset rilis bisa diunduh.
+  Panduan: `docs/RILIS.md`.
+- Workflow **Rilis** (tag `vX.Y.Z`): verifikasi tanda tangan seperti peluncur, lalu installer dan
+  zip portable sebagai GitHub Release resmi. Installer pratinjau dan rilis memakai workflow
+  bangun yang sama.
+- Peluncur memakai sertifikat Windows (truststore) untuk HTTPS: jaringan kantor dengan
+  inspeksi TLS tidak lagi membuat cek update gagal. Verifikasi tetap penuh.
+- Runtime `py312-r3`: semua paket dipasang dengan hash terkunci (`requirements/runtime.lock`,
+  `--require-hashes`), Python embeddable dicocokkan SHA-256 dan MD5 python.org.
+
 ### Diperbaiki (v0.5.6)
 - Klik `^` kedua (atau hitung mundur habis) tidak menurunkan taskbar asli: selama taskbar
   autohide memegang fokus, Explorer terus menampilkannya. Sekarang panel ikon ditutup (Esc,

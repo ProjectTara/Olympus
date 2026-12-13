@@ -1,9 +1,11 @@
-# Dependensi runtime Olympus. Di tahap 4 diganti file lock dengan hash (--require-hashes).
+# Dependensi runtime Olympus (langsung). Versi tepat + hash semua paket, termasuk turunan,
+# ada di runtime.lock (buat ulang: python scripts/lock_runtime.py).
 # Kalau daftar ini berubah, naikkan "runtime" di release.json.
 dulwich==1.2.22
 cryptography==50.0.1
 PySide6-Essentials==6.12.1
 psutil==7.2.2
+truststore==0.10.5
 winrt-runtime==4.2.1; sys_platform == "win32"
 winrt-Windows.Foundation==4!10.0.28000.3231; sys_platform == "win32"
 winrt-Windows.Foundation.Collections==4!10.0.28000.3231; sys_platform == "win32"

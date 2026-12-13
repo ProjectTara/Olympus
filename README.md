@@ -216,3 +216,7 @@ Untuk mengulang dari awal: `python scripts\dev_trial.py setup --ulang`.
 3. **Tahap 3:** notch besar dengan tab, dan taskbar tiga pulau.
 4. **Tahap 4:** CI rilis, `scripts/release.py`, kunci asli, runtime, `Olympus-Setup.exe`,
    dan `Olympus-portable.zip`.
+
+## Rilis resmi
+
+Rilis resmi adalah tag `vX.Y.Z` yang ditandatangani di perangkat pemilik kunci. Panduan lengkap: [`docs/RILIS.md`](docs/RILIS.md).

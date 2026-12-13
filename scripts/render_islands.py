@@ -1,5 +1,5 @@
 """Gambar pulau taskbar dengan data contoh ke pulau.png (Qt offscreen)."""
-import sys, os
+import sys
 from pathlib import Path as _P; _R=_P(__file__).resolve().parents[1]; sys.path[:0]=[str(_R/'launcher'),str(_R/'app'),str(_R/'tests'/'app')]
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage, QPainter, QColor

@@ -1,0 +1,62 @@
+name: Rilis
+
+# Rilis resmi. Dipicu push tag vX.Y.Z yang dibuat scripts/release.py di perangkat pemilik
+# kunci. CI TIDAK pernah membuat atau menandatangani tag: CI hanya memeriksa tag dengan
+# kode verifikasi peluncur, lalu membangun dan menerbitkan installer untuk tag itu.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rilis-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  periksa:
+    name: Periksa tanda tangan tag
+    runs-on: ubuntu-latest
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ambil objek tag beranotasi
+        run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+      - name: Verifikasi seperti peluncur (kunci tepercaya, nama tag, manifest)
+        run: |
+          python -m pip install -q -r requirements/dev.txt
+          python scripts/release.py "$GITHUB_REF_NAME" --periksa
+      - name: Catatan rilis dari CHANGELOG
+        id: notes
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, sys
+          sys.path.insert(0, "scripts")
+          from release import changelog_section
+          tag = os.environ["GITHUB_REF_NAME"]
+          notes = changelog_section(open("CHANGELOG.md", encoding="utf-8").read(), tag) or ""
+          notes += ("\n\n---\nDipasang per pengguna ke `%LOCALAPPDATA%\\Olympus`, tanpa admin. "
+                    "Cocokkan unduhan dengan `SHA256SUMS.txt`. Tag ini ditandatangani; "
+                    "Olympus yang sudah terpasang memverifikasinya sebelum update.")
+          print("notes<<CATATAN_OLYMPUS")
+          print(notes)
+          print("CATATAN_OLYMPUS")
+          PY
+
+  bangun:
+    needs: periksa
+    uses: ./.github/workflows/build-installer.yml
+    with:
+      version: ${{ github.ref_name }}
+      channel: ""
+      release_tag: ${{ github.ref_name }}
+      prerelease: false
+      notes: ${{ needs.periksa.outputs.notes }}

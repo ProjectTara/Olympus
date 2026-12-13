@@ -1,0 +1,162 @@
+name: Bangun installer
+
+# Dipanggil oleh preview.yml (prerelease "pratinjau" dari main) dan release.yml (rilis resmi
+# dari tag bertanda tangan). Langkahnya sama: tes, runtime dengan hash terkunci, uji asap,
+# installer, uji pasang/upgrade/uninstall, terbitkan, lalu unduh ulang dan cocokkan hash.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Versi aplikasi, mis. v1.0.0"
+        type: string
+        required: true
+      channel:
+        description: "Kosong = rilis resmi; 'pratinjau' = build dari main"
+        type: string
+        default: ""
+      release_tag:
+        description: "Tag GitHub Release tempat aset diunggah"
+        type: string
+        required: true
+      prerelease:
+        type: boolean
+        default: false
+      notes:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Tes harus hijau sebelum installer dibuat
+        run: |
+          python -m pip install -r requirements/dev.txt
+          python -m pytest -q
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Susun folder instalasi + uji asap dengan Python embeddable
+        run: |
+          python packaging/build_preview.py --version $env:VERSION --smoke
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Kompilasi installer (Inno Setup)
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          & $iscc "/DAppVersion=$env:VERSION" "/DChannel=$env:CHANNEL" packaging\olympus.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Uji pasang, upgrade saat Olympus berjalan, dan uninstall
+        run: |
+          $setup = (Get-ChildItem dist\Olympus-Setup-*.exe).FullName
+          $app = Join-Path $env:LOCALAPPDATA "Olympus"
+          function Count-Olympus {
+            @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$app\*" }).Count
+          }
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=pasang1.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content pasang1.log; exit 1 }
+
+          Start-Process (Join-Path $app "runtimes\base\pythonw.exe") -ArgumentList "`"$app\boot.pyw`"" -WorkingDirectory $app
+          Start-Sleep 12
+          $n = Count-Olympus
+          Write-Host "proses Olympus berjalan: $n"
+          if ($n -lt 3) { Get-Content "$app\logs\*.log"; exit 1 }
+
+          # Pasang ulang saat Olympus berjalan: installer harus menutupnya sendiri.
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=pasang2.log' -Wait -PassThru
+          Select-String -Path pasang2.log -Pattern "Menghentikan|WMI|Olympus tidak keluar" | ForEach-Object { $_.Line }
+          if ($p.ExitCode -ne 0) { Get-Content pasang2.log -Tail 40; exit 1 }
+          if ((Count-Olympus) -ne 0) { Write-Host "masih ada proses Olympus"; exit 1 }
+          Get-Content "$app\logs\olympus.log" -Tail 4
+          # Jalur rapi: aplikasi melihat quit-request lalu keluar dengan kode 0 (tanpa paksa).
+          if (-not (Select-String -Path "$app\logs\olympus.log" -Pattern "installer meminta Olympus berhenti" -Quiet)) {
+            Write-Host "aplikasi tidak keluar lewat quit-request"; exit 1
+          }
+
+          # Uninstall (uninstaller menyalin dirinya ke TEMP, jadi tunggu sampai folder runtime hilang).
+          Start-Process (Join-Path $app "runtimes\base\pythonw.exe") -ArgumentList "`"$app\boot.pyw`"" -WorkingDirectory $app
+          Start-Sleep 8
+          Start-Process (Join-Path $app "unins000.exe") -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          foreach ($i in 1..30) { if (-not (Test-Path "$app\runtimes")) { break }; Start-Sleep 1 }
+          if (Test-Path "$app\runtimes") { Write-Host "uninstall tidak menghapus runtime"; exit 1 }
+          if ((Count-Olympus) -ne 0) { Write-Host "proses Olympus tersisa setelah uninstall"; exit 1 }
+          Write-Host "pasang, upgrade, dan uninstall OK"
+
+      - name: Zip portable dan SHA256SUMS
+        run: |
+          $suffix = if ($env:CHANNEL) { "-$env:CHANNEL" } else { "" }
+          $zip = "dist\Olympus-portable-$env:VERSION$suffix.zip"
+          Compress-Archive -Path build\Olympus -DestinationPath $zip
+          Get-ChildItem dist -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding ascii dist\SHA256SUMS.txt
+          Get-Content dist\SHA256SUMS.txt
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: olympus-${{ inputs.release_tag }}
+          path: dist/*
+
+      - name: Terbitkan GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          $label = if ($env:CHANNEL) { " ($env:CHANNEL)" } else { "" }
+          $files = (Get-ChildItem dist -File).FullName
+          if ($env:PRERELEASE -eq "true") {
+            gh release delete $env:RELEASE_TAG --cleanup-tag -y 2>$null
+            $global:LASTEXITCODE = 0
+            gh release create $env:RELEASE_TAG $files --prerelease --target $env:GITHUB_SHA `
+              --title "Olympus $env:VERSION$label" --notes $env:NOTES
+          } else {
+            # Rilis resmi: tag bertanda tangan sudah ada dan TIDAK boleh dibuat ulang oleh CI.
+            gh release create $env:RELEASE_TAG $files --verify-tag --latest `
+              --title "Olympus $env:VERSION" --notes $env:NOTES
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Cek aset benar-benar bisa diunduh publik dan hash-nya cocok
+        run: |
+          New-Item -ItemType Directory -Force cek | Out-Null
+          $fail = $false
+          foreach ($f in Get-ChildItem dist -File) {
+            $url = "https://github.com/${{ github.repository }}/releases/download/$env:RELEASE_TAG/$($f.Name)"
+            $out = Join-Path cek $f.Name
+            $ok = $false
+            foreach ($i in 1..5) {
+              try { Invoke-WebRequest $url -OutFile $out -UseBasicParsing; $ok = $true; break }
+              catch { Write-Host "percobaan $i gagal untuk $url : $_"; Start-Sleep 10 }
+            }
+            if (-not $ok) { Write-Host "GAGAL UNDUH: $url"; $fail = $true; continue }
+            $a = (Get-FileHash $f.FullName -Algorithm SHA256).Hash
+            $b = (Get-FileHash $out -Algorithm SHA256).Hash
+            if ($a -ne $b) { Write-Host "HASH BEDA: $($f.Name)"; $fail = $true }
+            else { Write-Host "OK  $($f.Name)  $b" }
+          }
+          if ($fail) { exit 1 }

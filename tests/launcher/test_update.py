@@ -160,7 +160,8 @@ def test_git_cli_accepts_our_tags(source, key, tmp_path):
     source.release("v1.1.0", key, tagger_email="rilis@example.invalid")
     allowed = tmp_path / "allowed"
     allowed.write_text("rilis@example.invalid " + openssh_public_line(raw_public_key(key)) + "\n")
-    git(source.path, "-c", "gpg.format=ssh", "-c", f"gpg.ssh.allowedSignersFile={allowed}",
+    git(source.path, "-c", "gpg.format=ssh", "-c", "gpg.ssh.program=ssh-keygen",
+        "-c", f"gpg.ssh.allowedSignersFile={allowed}",
         "tag", "-v", "v1.1.0")
 
 

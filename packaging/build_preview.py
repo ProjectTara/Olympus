@@ -34,8 +34,10 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "Olympus"
 PY_VERSION = "3.12.10"  # versi 3.12 terakhir yang punya paket embeddable resmi
 PY_URL = f"https://www.python.org/ftp/python/{PY_VERSION}/python-{PY_VERSION}-embed-amd64.zip"
-# Diisi setelah dicek manual; selama None, hash hanya dicatat di log build.
-PY_SHA256: str | None = None
+# SHA-256 dari unduhan pertama (sama di semua build CI sejak v0.3), dicocokkan silang dengan
+# MD5 yang diterbitkan python.org di halaman rilis 3.12.10. Keduanya harus cocok.
+PY_SHA256 = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
+PY_MD5 = "fe8ef205f2e9c3ba44d0cf9954e1abd3"
 
 LAUNCH_CMD = """@echo off
 rem Menjalankan Olympus versi portable tanpa jendela konsol.
@@ -51,8 +53,9 @@ def download_python(dest: Path):
     log(f"mengunduh {PY_URL}")
     data = urllib.request.urlopen(PY_URL, timeout=120).read()
     digest = hashlib.sha256(data).hexdigest()
-    log(f"SHA-256 python embeddable: {digest}")
-    if PY_SHA256 and digest != PY_SHA256:
+    md5 = hashlib.md5(data).hexdigest()
+    log(f"python embeddable: SHA-256 {digest}, MD5 {md5}")
+    if digest != PY_SHA256 or md5 != PY_MD5:
         raise SystemExit("hash Python embeddable tidak cocok; build dihentikan")
     zipfile.ZipFile(io.BytesIO(data)).extractall(dest)
     # Aktifkan site-packages. Python embeddable membaca path HANYA dari file ._pth.
@@ -66,9 +69,10 @@ def download_python(dest: Path):
 def install_packages(dest: Path):
     target = dest / "Lib" / "site-packages"
     target.mkdir(parents=True, exist_ok=True)
-    log("memasang dependensi runtime")
+    log("memasang dependensi runtime (hash dikunci)")
     subprocess.run([sys.executable, "-m", "pip", "install", "--no-compile", "--disable-pip-version-check",
-                    "--target", str(target), "-r", str(ROOT / "requirements" / "runtime.txt")],
+                    "--require-hashes", "--only-binary=:all:", "--no-deps",
+                    "--target", str(target), "-r", str(ROOT / "requirements" / "runtime.lock")],
                    check=True)
     # Buang file yang tidak dipakai saat runtime supaya installer lebih kecil.
     for pattern in ("**/__pycache__", "**/*.dist-info/RECORD"):

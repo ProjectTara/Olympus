@@ -18,7 +18,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import EXIT_RESTART, LAUNCHER_VERSION, update, watchdog
+from . import EXIT_RESTART, LAUNCHER_VERSION, net, update, watchdog
 from .fetch import DEFAULT_REMOTE
 from .procs import module_command
 from .state import Layout
@@ -75,6 +75,9 @@ def main(argv=None) -> int:
 
     if args.cmd == "run":
         return _run_app(layout)
+
+    if args.cmd in ("check", "prepare"):
+        net.use_system_certs()
 
     if args.cmd == "check":
         try:
