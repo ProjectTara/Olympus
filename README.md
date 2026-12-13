@@ -5,15 +5,15 @@ di folder pengguna, dan diperbarui lewat Git ke tag rilis yang ditandatangani.
 
 > **Status: tahap 3A selesai.** Sudah ada boot, peluncur, update lewat Git, rollback, notch
 > dengan jam dan kartu media, notch besar bertab, Live Activity, dan mode Mengalah / Pesan ruang.
-> Taskbar tiga pulau dibangun di tahap 3B.
+> Tahap 3B (taskbar tiga pulau, beta) juga sudah ada; nyalakan dari menu.
 
 ## Installer pratinjau
 
 Setiap push ke `main` membuat prerelease **pratinjau** di halaman
 [Releases](https://github.com/ProjectTara/Olympus/releases/tag/pratinjau):
 
-- `Olympus-Setup-v0.4.1-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
-- `Olympus-portable-v0.4.1-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
+- `Olympus-Setup-v0.5.0-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
+- `Olympus-portable-v0.5.0-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
 - `SHA256SUMS.txt`: hash untuk mencocokkan unduhan.
 
 Ini bukan rilis resmi. Exe belum ditandatangani, dan update dari GitHub ditolak sampai
@@ -57,6 +57,29 @@ Memasang pratinjau baru di atas yang lama aman: versi lama disimpan untuk rollba
   (20% dan 10%), internet putus/tersambung kembali, VPN aktif/mati.
 - **Pesan ruang:** strip hitam 32 px di atas layar (AppBar Windows). Jendela yang dimaksimalkan
   mulai di bawah strip, jadi notch dan jam selalu terlihat. Kiri: hostname · IP; kanan: tanggal · baterai.
+
+## Taskbar tiga pulau (tahap 3B, beta)
+
+Mati secara bawaan. Nyalakan lewat klik kanan notch → **Ganti taskbar Windows (beta)**.
+
+- **Kiri:** Mulai (menu Start Windows) dan Cari (Win+S).
+- **Tengah:** aplikasi tersemat (diimpor sekali dari pin taskbar Windows Anda) dan aplikasi
+  yang terbuka. Titik = terbuka, garis = beberapa jendela, latar terang = jendela aktif.
+  Klik: buka / pindah / minimalkan. Banyak jendela: muncul pratinjau (thumbnail DWM).
+  Arahkan kursor sebentar untuk pratinjau. Klik kanan: Sematkan / Lepas sematan / Buka jendela
+  baru / Tutup. Klik tengah: jendela baru.
+- **Kanan:** `^` memunculkan taskbar asli sementara (untuk ikon tray Teams, VPN, antivirus);
+  status jaringan, VPN, volume (gulir untuk mengubah), baterai → klik membuka Pengaturan cepat
+  Windows (Win+A); jam → notifikasi & kalender (Win+N).
+- Pulau memesan ruang di bawah layar (AppBar), jadi jendela yang dimaksimalkan tidak tertutup.
+  Saat layar penuh, pulau disembunyikan.
+
+**Pengaman taskbar asli.** Taskbar Windows hanya disembunyikan; pengaturan "sembunyikan
+taskbar otomatis" milik Anda dicatat dulu di `state\taskbar.json`, lalu dipulihkan oleh:
+aplikasi saat keluar, **Ctrl+Alt+Shift+T** (darurat), peluncur saat aplikasi crash, boot saat
+Olympus dibuka lagi, dan installer/uninstaller. Manual: `pythonw.exe boot.pyw --restore-taskbar`.
+
+Batasan: pulau hanya di monitor utama; ikon tray aplikasi lain lewat tombol `^`.
 
 Uji manual setelah memasang:
 1. Putar lagu di Spotify atau video YouTube. Notch menampilkan sampul dan equalizer.

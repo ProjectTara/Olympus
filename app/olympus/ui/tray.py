@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QLabel, QMenu, QMessageBox, QSystem
                                QVBoxLayout, QWidget)
 
 from .. import APP_NAME, VERSION, update_client
-from .menus import add_notch_settings
+from .menus import add_notch_settings, add_taskbar_setting
 from olympus_launcher import EXIT_RESTART
 from olympus_launcher.state import Layout
 
@@ -44,8 +44,9 @@ class _Bridge(QObject):
 
 
 class TrayApp:
-    def __init__(self, app: QApplication, layout: Layout, config, notches=None):
+    def __init__(self, app: QApplication, layout: Layout, config, notches=None, shell=None):
         self.app, self.layout, self.config, self.notches = app, layout, config, notches
+        self.shell = shell
         self.busy = False
         self.bridge = _Bridge()
         self.bridge.checked.connect(self._on_checked)
@@ -56,6 +57,10 @@ class TrayApp:
         title.setEnabled(False)
         self.menu.addAction(title)
         self.menu.addSeparator()
+        if self.shell is not None:
+            self.act_taskbar = add_taskbar_setting(self.menu, self.config, self._on_setting)
+            self.shell.notify.connect(self._on_shell_notify)
+            self.menu.addSeparator()
         if self.notches is not None:
             add_notch_settings(self.menu, self.config, self._on_setting)
             self.menu.addSeparator()
@@ -98,7 +103,21 @@ class TrayApp:
     def _on_setting(self, key, value):
         self.config[key] = value
         self.config.save()
-        self.notches.apply_config()
+        if key == "taskbar_aktif":
+            if value and not self.config["sudah_lihat_petunjuk_taskbar"]:
+                self.notify("Taskbar pengganti aktif. Kalau ada masalah, tekan Ctrl+Alt+Shift+T "
+                            "untuk mengembalikan taskbar Windows.")
+                self.config["sudah_lihat_petunjuk_taskbar"] = True
+                self.config.save()
+            self.shell.apply_config()
+        else:
+            self.notches.apply_config()
+
+    def _on_shell_notify(self, text: str):
+        self.act_taskbar.blockSignals(True)
+        self.act_taskbar.setChecked(self.config["taskbar_aktif"])
+        self.act_taskbar.blockSignals(False)
+        self.notify(text)
 
     def show_first_run_hint(self):
         if self.config["sudah_lihat_petunjuk"] or self.tray is None:

@@ -24,6 +24,7 @@ def main() -> int:
 
     from .media.backend import default_backend
     from .notch.manager import NotchManager
+    from .shell.manager import ShellManager
     from .ui.tray import TrayApp
 
     app = QApplication(sys.argv)
@@ -32,7 +33,9 @@ def main() -> int:
 
     notches = NotchManager(default_backend(), config, layout)
     notches.start()
-    tray = TrayApp(app, layout, config, notches)
+    shell = ShellManager(config, layout)
+    tray = TrayApp(app, layout, config, notches, shell)
+    shell.apply_config()
     QTimer.singleShot(1500, tray.show_first_run_hint)
 
     if os.environ.get("OLYMPUS_SMOKE_TEST"):
@@ -41,6 +44,7 @@ def main() -> int:
         QTimer.singleShot(1000, lambda: app.exit(0))
 
     rc = app.exec()
+    shell.shutdown()          # selalu kembalikan taskbar asli sebelum keluar
     notches.shutdown()
     log.info("%s %s keluar dengan kode %s", APP_NAME, VERSION, rc)
     return rc

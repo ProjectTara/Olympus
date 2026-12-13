@@ -20,7 +20,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      PREVIEW_VERSION: v0.4.1
+      PREVIEW_VERSION: v0.5.0
       QT_QPA_PLATFORM: offscreen
     defaults:
       run:
@@ -116,7 +116,7 @@ jobs:
 
           - ``Olympus-Setup-*.exe``: dipasang per pengguna ke ``%LOCALAPPDATA%\Olympus``, tanpa admin.
           - ``Olympus-portable-*.zip``: ekstrak, lalu jalankan ``Olympus.cmd``.
-          - Isi: notch dengan jam, kartu media, notch besar bertab (Musik, Rak, Timer, Clip, Sistem), Live Activity, notch per monitor, mode Mengalah / Pesan ruang. Update dari GitHub ditolak sampai kunci rilis asli ada (tahap 4).
+          - Isi: notch dengan jam, kartu media, notch besar bertab (Musik, Rak, Timer, Clip, Sistem), Live Activity, notch per monitor, mode Mengalah / Pesan ruang, taskbar tiga pulau (beta, mati secara bawaan). Update dari GitHub ditolak sampai kunci rilis asli ada (tahap 4).
           - Exe belum ditandatangani; SmartScreen bisa memperingatkan.
           - Cocokkan unduhan dengan ``SHA256SUMS.txt``.
           "@

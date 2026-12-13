@@ -11,6 +11,7 @@ launcher/olympus_launcher/state.py.
 
 Pemakaian:
     pythonw.exe boot.pyw                       jalankan Olympus terpasang
+    pythonw.exe boot.pyw --restore-taskbar     pulihkan taskbar Windows asli lalu keluar
     python boot.pyw --home DIR [--dev ...]     uji coba (argumen setelah --home diteruskan
                                                ke pemanggilan peluncur oleh aplikasi)
 """
@@ -191,11 +192,47 @@ class Boot:
         """Installer/uninstaller meminta Olympus berhenti (state/quit-request)."""
         return (self.state / "quit-request").exists()
 
+    def restore_taskbar(self):
+        """Pulihkan taskbar asli kalau taskbar pengganti tidak sempat melakukannya
+        (crash, dimatikan paksa, listrik padam). Catatan ada di state/taskbar.json."""
+        path = self.state / "taskbar.json"
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            return False
+        self.log("memulihkan taskbar asli (autohide asli: %s)" % saved.get("autohide_original"))
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes as wt
+
+            class APPBARDATA(ctypes.Structure):
+                _fields_ = [("cbSize", wt.DWORD), ("hWnd", wt.HWND), ("uCallbackMessage", wt.UINT),
+                            ("uEdge", wt.UINT), ("rc", wt.RECT), ("lParam", wt.LPARAM)]
+
+            user32 = ctypes.windll.user32
+            tray = user32.FindWindowW("Shell_TrayWnd", None)
+            if tray:
+                user32.ShowWindow(tray, 5)
+            if not saved.get("autohide_original", True):
+                fn = ctypes.WINFUNCTYPE(ctypes.c_size_t, wt.DWORD, ctypes.c_void_p)(
+                    ("SHAppBarMessage", ctypes.windll.shell32))
+                d = APPBARDATA()
+                d.cbSize = ctypes.sizeof(d)
+                d.hWnd = tray
+                d.lParam = 0
+                fn(10, ctypes.addressof(d))  # ABM_SETSTATE
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        return True
+
     def main(self):
         try:
             (self.state / "quit-request").unlink()  # sisa dari installer sebelumnya
         except FileNotFoundError:
             pass
+        self.restore_taskbar()
         for _ in range(MAX_LOOPS):
             self.apply_pending()
             cur = self.current()
@@ -247,6 +284,9 @@ def main(argv=None):
     home = os.environ.get("OLYMPUS_HOME") or str(Path(__file__).resolve().parent)
     if argv[:1] == ["--home"] and len(argv) >= 2:
         home, argv = argv[1], argv[2:]
+    if argv[:1] == ["--restore-taskbar"]:
+        Boot(home).restore_taskbar()   # dipakai installer/uninstaller
+        return 0
     return Boot(home, extra_args=argv).main()
 
 

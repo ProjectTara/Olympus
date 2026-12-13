@@ -1,0 +1,258 @@
+"""Panggilan Win32 untuk taskbar pengganti (ctypes, tanpa admin).
+
+Di luar Windows semua fungsi aman: daftar jendela kosong dan aksi tidak melakukan apa-apa.
+Prototipe ctypes dibuat lokal (WINFUNCTYPE), bukan lewat argtypes global, supaya tidak
+bentrok dengan modul lain yang memakai fungsi Windows yang sama.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import sys
+
+from .model import WinInfo
+
+log = logging.getLogger("olympus.shell.winapi")
+
+IS_WINDOWS = sys.platform == "win32"
+
+# Tombol virtual
+VK_LWIN, VK_MENU = 0x5B, 0x12
+VK_VOLUME_MUTE, VK_VOLUME_DOWN, VK_VOLUME_UP = 0xAD, 0xAE, 0xAF
+KEY_S, KEY_A, KEY_N, KEY_T = 0x53, 0x41, 0x4E, 0x54
+MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x4000
+WM_HOTKEY = 0x0312
+
+ABM_NEW, ABM_REMOVE, ABM_QUERYPOS, ABM_SETPOS, ABM_GETSTATE, ABM_SETSTATE = 0, 1, 2, 3, 4, 10
+ABE_TOP, ABE_BOTTOM = 1, 3
+ABS_AUTOHIDE, ABS_ALWAYSONTOP = 1, 2
+ABN_POSCHANGED, ABN_FULLSCREENAPP = 1, 2
+
+if IS_WINDOWS:
+    import ctypes
+    from ctypes import wintypes as wt
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    dwmapi = ctypes.windll.dwmapi
+    shell32 = ctypes.windll.shell32
+
+    def _fn(dll, name, restype, *argtypes):
+        return ctypes.WINFUNCTYPE(restype, *argtypes)((name, dll))
+
+    _EnumWindows = _fn(user32, "EnumWindows", wt.BOOL,
+                       ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM), wt.LPARAM)
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+    _GetWindowTextW = _fn(user32, "GetWindowTextW", ctypes.c_int, wt.HWND, wt.LPWSTR, ctypes.c_int)
+    _GetWindowTextLengthW = _fn(user32, "GetWindowTextLengthW", ctypes.c_int, wt.HWND)
+    _IsWindowVisible = _fn(user32, "IsWindowVisible", wt.BOOL, wt.HWND)
+    _IsIconic = _fn(user32, "IsIconic", wt.BOOL, wt.HWND)
+    _GetWindow = _fn(user32, "GetWindow", wt.HWND, wt.HWND, wt.UINT)
+    _GetWindowLongPtrW = _fn(user32, "GetWindowLongPtrW", ctypes.c_ssize_t, wt.HWND, ctypes.c_int)
+    _GetWindowThreadProcessId = _fn(user32, "GetWindowThreadProcessId", wt.DWORD, wt.HWND,
+                                    ctypes.POINTER(wt.DWORD))
+    _GetForegroundWindow = _fn(user32, "GetForegroundWindow", wt.HWND)
+    _SetForegroundWindow = _fn(user32, "SetForegroundWindow", wt.BOOL, wt.HWND)
+    _ShowWindow = _fn(user32, "ShowWindow", wt.BOOL, wt.HWND, ctypes.c_int)
+    _PostMessageW = _fn(user32, "PostMessageW", wt.BOOL, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
+    _FindWindowW = _fn(user32, "FindWindowW", wt.HWND, wt.LPCWSTR, wt.LPCWSTR)
+    _FindWindowExW = _fn(user32, "FindWindowExW", wt.HWND, wt.HWND, wt.HWND, wt.LPCWSTR, wt.LPCWSTR)
+    _keybd_event = _fn(user32, "keybd_event", None, wt.BYTE, wt.BYTE, wt.DWORD, ctypes.c_size_t)
+    _RegisterHotKey = _fn(user32, "RegisterHotKey", wt.BOOL, wt.HWND, ctypes.c_int, wt.UINT, wt.UINT)
+    _UnregisterHotKey = _fn(user32, "UnregisterHotKey", wt.BOOL, wt.HWND, ctypes.c_int)
+    _RegisterWindowMessageW = _fn(user32, "RegisterWindowMessageW", wt.UINT, wt.LPCWSTR)
+    _SetWindowPos = _fn(user32, "SetWindowPos", wt.BOOL, wt.HWND, wt.HWND, ctypes.c_int,
+                        ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT)
+    _OpenProcess = _fn(kernel32, "OpenProcess", wt.HANDLE, wt.DWORD, wt.BOOL, wt.DWORD)
+    _CloseHandle = _fn(kernel32, "CloseHandle", wt.BOOL, wt.HANDLE)
+    _QueryFullProcessImageNameW = _fn(kernel32, "QueryFullProcessImageNameW", wt.BOOL, wt.HANDLE,
+                                      wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD))
+    _DwmGetWindowAttribute = _fn(dwmapi, "DwmGetWindowAttribute", ctypes.c_long, wt.HWND, wt.DWORD,
+                                 ctypes.c_void_p, wt.DWORD)
+    _SHAppBarMessage = _fn(shell32, "SHAppBarMessage", ctypes.c_size_t, wt.DWORD, ctypes.c_void_p)
+
+    class APPBARDATA(ctypes.Structure):
+        _fields_ = [("cbSize", wt.DWORD), ("hWnd", wt.HWND), ("uCallbackMessage", wt.UINT),
+                    ("uEdge", wt.UINT), ("rc", wt.RECT), ("lParam", wt.LPARAM)]
+
+    GW_OWNER = 4
+    GWL_EXSTYLE = -20
+    WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = 0x80, 0x40000
+    DWMWA_CLOAKED = 14
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    SW_HIDE, SW_SHOW, SW_RESTORE, SW_MINIMIZE = 0, 5, 9, 6
+    WM_CLOSE = 0x0010
+
+    def _abd(hwnd=None) -> "APPBARDATA":
+        d = APPBARDATA()
+        d.cbSize = ctypes.sizeof(d)
+        d.hWnd = hwnd
+        return d
+
+    def appbar_message(msg: int, d: "APPBARDATA") -> int:
+        return _SHAppBarMessage(msg, ctypes.addressof(d))
+
+    def register_window_message(name: str) -> int:
+        return _RegisterWindowMessageW(name)
+
+
+# ---------------------------------------------------------------- jendela
+_exe_cache: dict[int, str] = {}
+
+
+def _exe_of(pid: int) -> str:
+    if pid in _exe_cache:
+        return _exe_cache[pid]
+    path = ""
+    h = _OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if h:
+        try:
+            buf = ctypes.create_unicode_buffer(1024)
+            size = wt.DWORD(len(buf))
+            if _QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                path = buf.value
+        finally:
+            _CloseHandle(h)
+    if len(_exe_cache) > 500:
+        _exe_cache.clear()
+    _exe_cache[pid] = path
+    return path
+
+
+def list_windows() -> list[WinInfo]:
+    """Semua jendela tingkat atas yang terlihat, dengan atribut untuk aturan taskbar."""
+    if not IS_WINDOWS:
+        return []
+    own_pid = os.getpid()
+    out: list[WinInfo] = []
+
+    def cb(hwnd, _lparam):
+        try:
+            if not _IsWindowVisible(hwnd):
+                return True
+            pid = wt.DWORD(0)
+            _GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value == own_pid:
+                return True
+            n = _GetWindowTextLengthW(hwnd)
+            buf = ctypes.create_unicode_buffer(n + 1)
+            _GetWindowTextW(hwnd, buf, n + 1)
+            ex = _GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+            cloaked = ctypes.c_int(0)
+            _DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+            out.append(WinInfo(
+                hwnd=int(hwnd), title=buf.value, exe=_exe_of(pid.value), visible=True,
+                cloaked=bool(cloaked.value), tool_window=bool(ex & WS_EX_TOOLWINDOW),
+                app_window=bool(ex & WS_EX_APPWINDOW), has_owner=bool(_GetWindow(hwnd, GW_OWNER)),
+                minimized=bool(_IsIconic(hwnd))))
+        except Exception:
+            log.exception("membaca jendela gagal")
+        return True
+
+    _EnumWindows(WNDENUMPROC(cb), 0)
+    return out
+
+
+def foreground() -> int:
+    return int(_GetForegroundWindow() or 0) if IS_WINDOWS else 0
+
+
+def activate(hwnd: int):
+    """Bawa jendela ke depan. Jendela kita tidak menerima fokus (WS_EX_NOACTIVATE), jadi
+    Windows bisa menolak SetForegroundWindow; tekan-lepas Alt membuka kunci itu."""
+    if not IS_WINDOWS:
+        return
+    if _IsIconic(hwnd):
+        _ShowWindow(hwnd, SW_RESTORE)
+    if not _SetForegroundWindow(hwnd) or foreground() != hwnd:
+        _keybd_event(VK_MENU, 0, 0, 0)
+        _keybd_event(VK_MENU, 0, 2, 0)
+        _SetForegroundWindow(hwnd)
+
+
+def minimize(hwnd: int):
+    if IS_WINDOWS:
+        _ShowWindow(hwnd, SW_MINIMIZE)
+
+
+def close_window(hwnd: int):
+    if IS_WINDOWS:
+        _PostMessageW(hwnd, WM_CLOSE, 0, 0)
+
+
+def launch(path: str):
+    if IS_WINDOWS:
+        os.startfile(path)  # noqa: S606 (path dari pin pengguna sendiri)
+
+
+def press(*vks: int):
+    """Tekan kombinasi tombol, mis. press(VK_LWIN, KEY_A) = Win+A."""
+    if not IS_WINDOWS:
+        return
+    for vk in vks:
+        _keybd_event(vk, 0, 0, 0)
+    for vk in reversed(vks):
+        _keybd_event(vk, 0, 2, 0)
+
+
+def register_hotkey(hwnd: int, ident: int, mods: int, vk: int) -> bool:
+    return bool(IS_WINDOWS and _RegisterHotKey(hwnd, ident, mods | MOD_NOREPEAT, vk))
+
+
+def unregister_hotkey(hwnd: int, ident: int):
+    if IS_WINDOWS:
+        _UnregisterHotKey(hwnd, ident)
+
+
+# ---------------------------------------------------------------- taskbar asli
+def native_taskbars() -> list[int]:
+    """Handle taskbar Explorer: utama + monitor lain."""
+    if not IS_WINDOWS:
+        return []
+    out = []
+    h = _FindWindowW("Shell_TrayWnd", None)
+    if h:
+        out.append(int(h))
+    child = None
+    while True:
+        child = _FindWindowExW(None, child, "Shell_SecondaryTrayWnd", None)
+        if not child:
+            break
+        out.append(int(child))
+    return out
+
+
+def set_native_taskbar_visible(visible: bool, primary_only: bool = True):
+    if not IS_WINDOWS:
+        return
+    bars = native_taskbars()
+    for h in bars[:1] if primary_only else bars:
+        _ShowWindow(h, SW_SHOW if visible else SW_HIDE)
+
+
+def native_taskbar_visible() -> bool:
+    bars = native_taskbars()
+    return bool(bars) and bool(_IsWindowVisible(bars[0]))
+
+
+def get_autohide() -> bool:
+    if not IS_WINDOWS:
+        return False
+    return bool(appbar_message(ABM_GETSTATE, _abd()) & ABS_AUTOHIDE)
+
+
+def set_autohide(on: bool):
+    """Ubah pengaturan "sembunyikan taskbar otomatis" milik pengguna. Selalu dipulihkan
+    oleh shell/taskbar.py, peluncur, boot, dan installer (lihat state/taskbar.json)."""
+    if not IS_WINDOWS:
+        return
+    bars = native_taskbars()
+    d = _abd(bars[0] if bars else None)
+    d.lParam = ABS_AUTOHIDE if on else 0
+    appbar_message(ABM_SETSTATE, d)
+
+
+def set_window_pos(hwnd: int, rect: tuple[int, int, int, int]):
+    if IS_WINDOWS:
+        l, t, r, b = rect
+        _SetWindowPos(hwnd, None, l, t, r - l, b - t, 0x0010 | 0x0004)  # NOACTIVATE | NOZORDER

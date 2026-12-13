@@ -25,6 +25,8 @@ DEFAULTS: dict = {
     "sudah_lihat_petunjuk": False,
     "live_activity": True,
     "riwayat_clip": True,
+    "taskbar_aktif": False,
+    "sudah_lihat_petunjuk_taskbar": False,
 }
 
 # Nilai yang diizinkan untuk pengaturan berbentuk pilihan.

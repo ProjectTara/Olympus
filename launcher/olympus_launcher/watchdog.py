@@ -10,8 +10,11 @@ import sys
 SW_SHOW = 5
 
 
-def restore_taskbar() -> int:
-    """Tampilkan semua taskbar Explorer. Kembalikan jumlah jendela yang ditampilkan."""
+def restore_taskbar(state_dir=None) -> int:
+    """Tampilkan semua taskbar Explorer dan pulihkan pengaturan autohide yang dicatat
+    taskbar pengganti di state/taskbar.json. Kembalikan jumlah jendela yang ditampilkan."""
+    if state_dir is not None:
+        _restore_autohide(state_dir)
     if sys.platform != "win32":
         return 0
     import ctypes
@@ -76,3 +79,31 @@ def remove_appbars(state_dir) -> int:
             removed += 1
     path.unlink(missing_ok=True)
     return removed
+
+
+def _restore_autohide(state_dir):
+    """Kembalikan "sembunyikan taskbar otomatis" ke nilai aslinya, lalu hapus catatannya."""
+    import json
+    from pathlib import Path
+    path = Path(state_dir) / "taskbar.json"
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return
+    if sys.platform == "win32" and not saved.get("autohide_original", True):
+        import ctypes
+        from ctypes import wintypes
+
+        class APPBARDATA(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND),
+                        ("uCallbackMessage", wintypes.UINT), ("uEdge", wintypes.UINT),
+                        ("rc", wintypes.RECT), ("lParam", wintypes.LPARAM)]
+
+        sh_appbar = ctypes.WINFUNCTYPE(ctypes.c_size_t, wintypes.DWORD, ctypes.c_void_p)(
+            ("SHAppBarMessage", ctypes.windll.shell32))
+        d = APPBARDATA()
+        d.cbSize = ctypes.sizeof(d)
+        d.hWnd = ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None)
+        d.lParam = 0
+        sh_appbar(10, ctypes.addressof(d))  # ABM_SETSTATE: autohide mati
+    path.unlink(missing_ok=True)

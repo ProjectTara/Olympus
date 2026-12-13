@@ -1,0 +1,111 @@
+"""Logika murni taskbar pengganti: jendela mana yang tampil, grup per aplikasi, dan pin.
+
+Tidak memakai Qt atau ctypes, supaya bisa dites di semua OS. Data jendela
+datang dari shell/winapi.py (Windows) atau dari tes.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+# Proses sistem yang jendelanya tidak pernah tampil di taskbar.
+HIDDEN_EXES = {"textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe",
+               "startmenuexperiencehost.exe", "lockapp.exe", "systemsettingsbroker.exe"}
+
+
+@dataclass(frozen=True)
+class WinInfo:
+    hwnd: int
+    title: str
+    exe: str                 # path lengkap exe pemilik (bisa "" kalau tidak bisa dibaca)
+    visible: bool = True
+    cloaked: bool = False    # disembunyikan DWM (mis. aplikasi di desktop virtual lain)
+    tool_window: bool = False
+    app_window: bool = False  # WS_EX_APPWINDOW: paksa tampil walau punya owner
+    has_owner: bool = False
+    minimized: bool = False
+
+
+def shows_in_taskbar(w: WinInfo) -> bool:
+    """Aturan yang mirip taskbar Windows."""
+    if not w.visible or w.cloaked or not w.title.strip():
+        return False
+    if _basename(w.exe).lower() in HIDDEN_EXES:
+        return False
+    if w.app_window:
+        return True
+    return not w.tool_window and not w.has_owner
+
+
+def _basename(path: str) -> str:
+    """Nama file dari path Windows atau POSIX (tes berjalan juga di Linux)."""
+    return path.replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def app_key(exe: str) -> str:
+    """Kunci grup aplikasi: path exe, huruf kecil, pemisah seragam."""
+    return exe.replace("/", "\\").lower()
+
+
+def display_name(exe: str) -> str:
+    base = _basename(exe)
+    return base[:-4] if base.lower().endswith(".exe") else base
+
+
+@dataclass
+class Pin:
+    path: str               # yang dijalankan: .lnk atau .exe
+    target: str = ""        # exe tujuan (.lnk yang sudah diurai); kosong = sama dengan path
+    name: str = ""
+
+    @property
+    def key(self) -> str:
+        return app_key(self.target or self.path)
+
+
+@dataclass
+class AppEntry:
+    key: str
+    name: str
+    pin: Pin | None = None
+    windows: list[WinInfo] = field(default_factory=list)
+    exe: str = ""
+
+    @property
+    def running(self) -> bool:
+        return bool(self.windows)
+
+
+def build_entries(pins: list[Pin], windows: list[WinInfo]) -> list[AppEntry]:
+    """Pin lebih dulu (urutan pin), lalu aplikasi berjalan yang tidak disematkan
+    (urutan kemunculan). Jendela dikelompokkan per exe."""
+    entries: dict[str, AppEntry] = {}
+    order: list[str] = []
+    for pin in pins:
+        if pin.key in entries:
+            continue
+        entries[pin.key] = AppEntry(pin.key, pin.name or display_name(pin.target or pin.path),
+                                    pin=pin, exe=pin.target or pin.path)
+        order.append(pin.key)
+    for w in windows:
+        if not shows_in_taskbar(w):
+            continue
+        # Jendela tanpa path exe (proses yang tidak bisa dibaca) jadi grup sendiri.
+        key = app_key(w.exe) if w.exe else f"hwnd:{w.hwnd}"
+        if key not in entries:
+            entries[key] = AppEntry(key, display_name(w.exe) if w.exe else w.title, exe=w.exe)
+            order.append(key)
+        entries[key].windows.append(w)
+    return [entries[k] for k in order]
+
+
+def click_action(entry: AppEntry, foreground: int) -> tuple[str, int | None]:
+    """Apa yang terjadi saat ikon diklik: ("launch", None), ("activate", hwnd),
+    ("minimize", hwnd), atau ("choose", None) untuk aplikasi dengan banyak jendela."""
+    if not entry.windows:
+        return "launch", None
+    if len(entry.windows) == 1:
+        w = entry.windows[0]
+        if w.hwnd == foreground and not w.minimized:
+            return "minimize", w.hwnd
+        return "activate", w.hwnd
+    return "choose", None

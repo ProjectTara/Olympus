@@ -183,6 +183,22 @@ if sys.platform == "win32":
                     _user32.UnhookWinEvent(h)
             self._hooks = []
 
+    def foreground_fullscreen(own_hwnd: int) -> bool:
+        """Jendela aktif menutupi seluruh monitor tempat `own_hwnd` berada (dan bukan
+        sekadar dimaksimalkan), atau Windows sedang dalam mode presentasi."""
+        if presentation_mode():
+            return True
+        hwnd = _user32.GetForegroundWindow()
+        if not hwnd or _user32.IsZoomed(hwnd) or _cloaked(hwnd) or _class_name(hwnd) in IGNORED_CLASSES:
+            return False
+        if (_user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+                != _user32.MonitorFromWindow(own_hwnd, MONITOR_DEFAULTTONEAREST)):
+            return False
+        return covers(_frame_rect(hwnd), monitor_rect(own_hwnd))
+
 else:
     WinAvoider = None
     monitor_rect = None
+
+    def foreground_fullscreen(own_hwnd: int) -> bool:
+        return False

@@ -29,6 +29,14 @@ CHOICE_MENUS = [
 ]
 
 
+def add_taskbar_setting(menu: QMenu, config, on_change: Callable[[str, object], None]):
+    act = menu.addAction("Ganti taskbar Windows (beta)")
+    act.setCheckable(True)
+    act.setChecked(config["taskbar_aktif"])
+    act.toggled.connect(lambda on: on_change("taskbar_aktif", on))
+    return act
+
+
 def add_notch_settings(menu: QMenu, config, on_change: Callable[[str, object], None]):
     show = menu.addAction("Tampilkan notch")
     show.setCheckable(True)

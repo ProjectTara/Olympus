@@ -106,7 +106,7 @@ def _run_app(layout: Layout) -> int:
     except OSError:
         log.exception("aplikasi tidak bisa dijalankan")
         rc = 1
-    shown = watchdog.restore_taskbar()
+    shown = watchdog.restore_taskbar(layout.state)
     try:
         watchdog.remove_appbars(layout.state)
     except Exception:

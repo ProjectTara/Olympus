@@ -5,6 +5,13 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Ditambahkan (tahap 3B)
+- Taskbar tiga pulau (beta, mati secara bawaan): Mulai/Cari, aplikasi tersemat + terbuka dengan
+  pratinjau DWM dan menu konteks, status + jam yang membuka panel Windows (Win+A / Win+N),
+  tombol `^` untuk taskbar asli sementara. Memesan ruang bawah (AppBar).
+- Pengaman: status autohide asli dicatat di state/taskbar.json dan dipulihkan oleh aplikasi,
+  Ctrl+Alt+Shift+T, peluncur, boot (`--restore-taskbar`), dan installer/uninstaller.
+
 ### Diperbaiki
 - Teks tombol tab/Timer terpotong di Windows ("Hitung mundu"): teks tebal saat aktif dihapus.
 - Kartu tab Sistem terpotong: 4 kolom, tinggi kartu mengikuti font, nilai panjang diringkas

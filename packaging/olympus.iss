@@ -115,6 +115,18 @@ begin
   end;
 end;
 
+procedure RestoreTaskbar();
+var
+  Code: Integer;
+begin
+  { Olympus yang dihentikan paksa tidak sempat mengembalikan taskbar Windows. }
+  if FileExists(ExpandConstant('{app}\state\taskbar.json')) and
+     FileExists(ExpandConstant('{app}\runtimes\base\pythonw.exe')) then
+    Exec(ExpandConstant('{app}\runtimes\base\pythonw.exe'),
+         '"' + ExpandConstant('{app}\boot.pyw') + '" --restore-taskbar',
+         ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 function StopOlympus(): String;
 var
   I: Integer;
@@ -141,8 +153,12 @@ begin
     begin
       Sleep(300);
       if OlympusQuery().Count = 0 then
+      begin
+        RestoreTaskbar();
         exit;
+      end;
     end;
+    RestoreTaskbar();
     Result := 'Olympus masih berjalan dan tidak bisa ditutup otomatis.' + #13#10 +
               'Tutup Olympus dari ikon tray (Keluar), lalu jalankan installer lagi.';
   except
