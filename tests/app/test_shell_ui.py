@@ -368,7 +368,9 @@ print(json.dumps(out), flush=True)
 import os
 if sys.platform == "win32":   # tanpa DLL detach (COM shell dari resolve .lnk bisa crash di sana)
     import ctypes
-    ctypes.windll.kernel32.TerminateProcess(ctypes.windll.kernel32.GetCurrentProcess(), 0)
+    from ctypes import wintypes as wt
+    terminate = ctypes.WINFUNCTYPE(wt.BOOL, wt.HANDLE, wt.UINT)(("TerminateProcess", ctypes.windll.kernel32))
+    terminate(wt.HANDLE(-1), 0)   # -1 = proses ini (handle 64-bit; tanpa prototipe jadi 32-bit)
 os._exit(0)
 """
 
