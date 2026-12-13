@@ -122,7 +122,8 @@ class NotchWindow(QWidget):
                                              self.set_mode, self._schedule)
 
     def shutdown(self):
-        for t in (self._intent, self._close_timer, self._tick, self._clock_timer, self._hot):
+        for t in (self._intent, self._close_timer, self._tick, self._clock_timer, self._hot,
+                  self._debounce):
             t.stop()
         if self._avoider:
             self._avoider.close()

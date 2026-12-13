@@ -75,6 +75,11 @@ if sys.platform == "win32":
     WINEVENTPROC = ctypes.WINFUNCTYPE(None, wt.HANDLE, wt.DWORD, wt.HWND, wt.LONG, wt.LONG,
                                       wt.DWORD, wt.DWORD)
 
+    # Callback ctypes tidak pernah dibebaskan. Event yang sudah antre di thread GUI
+    # masih bisa dikirim sesudah UnhookWinEvent; kalau callback sudah dibebaskan,
+    # proses crash (0xC0000409). Satu callback kecil per notch yang pernah dibuat.
+    _KEEPALIVE: list = []
+
     def _frame_rect(hwnd) -> Rect:
         r = wt.RECT()
         if _dwmapi.DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS,
@@ -122,7 +127,9 @@ if sys.platform == "win32":
             self._on_mode = on_mode
             self._schedule = schedule  # debounce: jalankan fungsi sekali, ±80 ms kemudian
             self.mode = NORMAL
-            self._proc = WINEVENTPROC(self._on_event)  # simpan referensi agar tidak di-GC
+            self._closed = False
+            self._proc = WINEVENTPROC(self._on_event)
+            _KEEPALIVE.append(self._proc)
             flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS
             self._hooks = [_user32.SetWinEventHook(ev, ev, None, self._proc, 0, 0, flags)
                            for ev in (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MOVESIZEEND,
@@ -132,12 +139,16 @@ if sys.platform == "win32":
             self.check()
 
         def _on_event(self, _hook, event, hwnd, id_object, _child, _thread, _time):
+            if self._closed:
+                return
             if event == EVENT_OBJECT_LOCATIONCHANGE:
                 if id_object != OBJID_WINDOW or hwnd != _user32.GetForegroundWindow():
                     return
             self._schedule(self.check)
 
         def check(self):
+            if self._closed:
+                return
             try:
                 mode = self._decide()
             except Exception:
@@ -166,6 +177,7 @@ if sys.platform == "win32":
                           fullscreen=fullscreen, ignored=ignored)
 
         def close(self):
+            self._closed = True
             for h in self._hooks:
                 if h:
                     _user32.UnhookWinEvent(h)
