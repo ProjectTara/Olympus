@@ -31,8 +31,10 @@ class PinStore:
         self.pins: list[Pin] = []
         self.unpinned: set[str] = set()   # dilepas pengguna: jangan diimpor ulang
         self._folder_mtime = None
+        self.windows_folder: Path | None = None   # diisi load(); None = tidak disinkronkan
 
     def load(self, import_from: Path | None = None) -> "PinStore":
+        self.windows_folder = import_from if import_from is not None else windows_pin_folder()
         data = None
         if self.path and self.path.exists():
             try:
@@ -49,7 +51,7 @@ class PinStore:
         return self
 
     def import_windows_pins(self, folder: Path | None) -> list[Pin]:
-        folder = folder if folder is not None else windows_pin_folder()
+        folder = folder if folder is not None else self.windows_folder
         pins: list[Pin] = []
         if folder is None or not folder.is_dir():
             return pins
@@ -71,7 +73,7 @@ class PinStore:
     def sync_windows_pins(self, folder: Path | None = None) -> int:
         """Tambahkan pin yang baru disematkan di taskbar Windows (mis. Steam), kecuali
         yang pernah dilepas di Olympus. Hanya membaca ulang kalau folder berubah."""
-        folder = folder if folder is not None else windows_pin_folder()
+        folder = folder if folder is not None else self.windows_folder
         if folder is None or not folder.is_dir():
             return 0
         mtime = folder.stat().st_mtime
