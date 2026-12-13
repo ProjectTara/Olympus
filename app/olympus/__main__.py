@@ -30,7 +30,7 @@ def main() -> int:
     app.setApplicationName(APP_NAME)
     app.setQuitOnLastWindowClosed(False)
 
-    notches = NotchManager(default_backend(), config)
+    notches = NotchManager(default_backend(), config, layout)
     notches.start()
     tray = TrayApp(app, layout, config, notches)
     QTimer.singleShot(1500, tray.show_first_run_hint)

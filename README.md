@@ -3,17 +3,17 @@
 Notch (seperti MacBook) dan taskbar pengganti untuk Windows. Berjalan tanpa hak admin,
 di folder pengguna, dan diperbarui lewat Git ke tag rilis yang ditandatangani.
 
-> **Status: tahap 2 dari 4.** Sudah ada boot, peluncur, update lewat Git, rollback,
-> notch kecil dengan kartu media (Windows SMTC), dan mode Mengalah.
-> Notch besar bertab dan taskbar dibangun di tahap 3.
+> **Status: tahap 3A selesai.** Sudah ada boot, peluncur, update lewat Git, rollback, notch
+> dengan jam dan kartu media, notch besar bertab, Live Activity, dan mode Mengalah / Pesan ruang.
+> Taskbar tiga pulau dibangun di tahap 3B.
 
 ## Installer pratinjau
 
 Setiap push ke `main` membuat prerelease **pratinjau** di halaman
 [Releases](https://github.com/ProjectTara/Olympus/releases/tag/pratinjau):
 
-- `Olympus-Setup-v0.3.0-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
-- `Olympus-portable-v0.3.0-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
+- `Olympus-Setup-v0.4.0-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
+- `Olympus-portable-v0.4.0-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
 - `SHA256SUMS.txt`: hash untuk mencocokkan unduhan.
 
 Ini bukan rilis resmi. Exe belum ditandatangani, dan update dari GitHub ditolak sampai
@@ -39,6 +39,24 @@ Memasang pratinjau baru di atas yang lama aman: versi lama disimpan untuk rollba
   sekadar lewat menuju tab. Bisa diganti jadi "Hanya saat diklik".
 - **Klik kanan notch** membuka menu yang sama dengan ikon tray: Tampilkan notch, Jam di notch
   (+ detik), Monitor, Saat jendela menutupi notch, Buka kartu.
+
+## Notch besar dan Live Activity (tahap 3A)
+
+- **Buka notch besar:** klik notch atau kartu, atau seret file ke notch (langsung ke tab Rak).
+  Tutup dengan Esc, tombol ✕, atau gerakkan kursor menjauh ±1,2 detik.
+- **Musik:** sampul besar, judul, artis, album, sumber, progres, tombol.
+- **Rak:** taruh file sementara. Rak hanya menyimpan pintasan, file tetap di tempatnya.
+  Seret file keluar ke Explorer/email/chat untuk menyalinnya; klik dua kali untuk membuka.
+- **Timer:** hitung mundur (1–60 menit, +1 menit) atau stopwatch. Saat berjalan, waktunya
+  tampil oranye di notch kecil; saat selesai muncul Live Activity "Timer selesai" dan bunyi.
+- **Clip:** riwayat teks yang disalin, hanya di memori (hilang 8 jam kemudian atau saat Olympus
+  ditutup). Teks yang ditandai rahasia oleh password manager tidak disimpan.
+- **Sistem:** hostname, pengguna, IP, Wi-Fi, VPN, CPU, RAM, disk, lama menyala, baterai.
+  Klik untuk menyalin; "Salin semua" untuk ditempel ke tiket.
+- **Live Activity:** notch melebar sebentar saat charger dicolok/dicabut, baterai lemah
+  (20% dan 10%), internet putus/tersambung kembali, VPN aktif/mati.
+- **Pesan ruang:** strip hitam 32 px di atas layar (AppBar Windows). Jendela yang dimaksimalkan
+  mulai di bawah strip, jadi notch dan jam selalu terlihat. Kiri: hostname · IP; kanan: tanggal · baterai.
 
 Uji manual setelah memasang:
 1. Putar lagu di Spotify atau video YouTube. Notch menampilkan sampul dan equalizer.

@@ -39,3 +39,36 @@ def restore_taskbar() -> int:
         user32.ShowWindow(h, SW_SHOW)
         shown += 1
     return shown
+
+
+def remove_appbars(state_dir) -> int:
+    """Lepas AppBar (mode "Pesan ruang") yang tertinggal kalau aplikasi crash.
+
+    Handle dicatat aplikasi di state/appbars.json. Tanpa ini, ruang di atas
+    layar bisa tetap terpesan sampai Explorer dimulai ulang.
+    """
+    import json
+    from pathlib import Path
+    path = Path(state_dir) / "appbars.json"
+    try:
+        hwnds = json.loads(path.read_text(encoding="utf-8")).get("hwnd", [])
+    except (FileNotFoundError, ValueError, AttributeError):
+        return 0
+    removed = 0
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class APPBARDATA(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND),
+                        ("uCallbackMessage", wintypes.UINT), ("uEdge", wintypes.UINT),
+                        ("rc", wintypes.RECT), ("lParam", wintypes.LPARAM)]
+
+        for h in hwnds:
+            d = APPBARDATA()
+            d.cbSize = ctypes.sizeof(d)
+            d.hWnd = int(h)
+            ctypes.windll.shell32.SHAppBarMessage(1, ctypes.byref(d))  # ABM_REMOVE
+            removed += 1
+    path.unlink(missing_ok=True)
+    return removed

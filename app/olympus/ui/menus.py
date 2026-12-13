@@ -19,6 +19,7 @@ CHOICE_MENUS = [
     ]),
     ("perilaku_notch", "Saat jendela menutupi notch", [
         ("mengalah", "Mengalah jadi garis tipis (disarankan)"),
+        ("pesan_ruang", "Pesan ruang: strip 32 px, jam selalu terlihat"),
         ("selalu_di_atas", "Tetap di atas"),
     ]),
     ("buka_kartu", "Buka kartu", [
@@ -33,6 +34,13 @@ def add_notch_settings(menu: QMenu, config, on_change: Callable[[str, object], N
     show.setCheckable(True)
     show.setChecked(config["notch_aktif"])
     show.toggled.connect(lambda on: on_change("notch_aktif", on))
+
+    for key, label in (("live_activity", "Live Activity (charger, internet, VPN)"),
+                       ("riwayat_clip", "Riwayat clipboard di tab Clip")):
+        act = menu.addAction(label)
+        act.setCheckable(True)
+        act.setChecked(config[key])
+        act.toggled.connect(lambda on, k=key: on_change(k, on))
 
     for key, title, options in CHOICE_MENUS:
         sub = menu.addMenu(title)

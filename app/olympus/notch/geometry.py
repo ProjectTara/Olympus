@@ -11,6 +11,8 @@ COMPACT = (224, 34)     # ada media
 EXPANDED = (440, 104)   # kartu media saat di-hover/diklik
 CLOCK_CARD = (300, 84)  # kartu jam & tanggal saat tidak ada media
 LIP = (150, 5)          # mode Mengalah: garis tipis
+LIVE = (380, 34)        # Live Activity (charger, internet, VPN, timer)
+BIG = (680, 300)        # notch besar bertab
 
 RADIUS_COMPACT = 17
 RADIUS_EXPANDED = 30
@@ -36,16 +38,19 @@ class Shape:
         return 0 <= x < self.width and 0 <= y < self.height
 
 
-def notch_shape(has_media: bool, expand: float, yield_: float) -> Shape:
+def notch_shape(has_media: bool, expand: float, yield_: float, live: float = 0.0) -> Shape:
     """Bentuk notch untuk kombinasi kemajuan animasi.
 
     expand: 0 = kecil, 1 = kartu terbuka (kartu media, atau kartu jam kalau tidak ada media).
     yield_: 0 = normal, 1 = garis tipis (hanya berlaku saat tidak terbuka).
+    live:   0..1 = notch melebar untuk Live Activity (hanya saat tidak terbuka).
     """
     card = EXPANDED if has_media else CLOCK_CARD
     expand = min(1.0, max(0.0, expand))
     yield_ = min(1.0, max(0.0, yield_)) * (1 - expand)
     base = COMPACT if has_media else IDLE
+    live = min(1.0, max(0.0, live))
+    base = (lerp(base[0], max(base[0], LIVE[0]), live), lerp(base[1], max(base[1], LIVE[1]), live))
     w = lerp(base[0], card[0], expand)
     h = lerp(base[1], card[1], expand)
     r = lerp(RADIUS_COMPACT, RADIUS_EXPANDED, expand)

@@ -23,11 +23,13 @@ DEFAULTS: dict = {
     "monitor_notch": "utama",
     "buka_kartu": "arahkan",
     "sudah_lihat_petunjuk": False,
+    "live_activity": True,
+    "riwayat_clip": True,
 }
 
 # Nilai yang diizinkan untuk pengaturan berbentuk pilihan.
 CHOICES: dict[str, tuple] = {
-    "perilaku_notch": ("mengalah", "selalu_di_atas"),
+    "perilaku_notch": ("mengalah", "selalu_di_atas", "pesan_ruang"),
     "jam_notch": ("selalu", "tanpa_media", "mati"),
     "monitor_notch": ("utama", "semua"),
     "buka_kartu": ("arahkan", "klik"),

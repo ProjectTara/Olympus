@@ -30,6 +30,7 @@ from ..media.model import MediaState, format_time
 from . import avoid
 from .clock import CLOCK_ALWAYS, CLOCK_OFF, format_clock, format_date, ms_until_next_tick, show_clock
 from .geometry import COMPACT, expanded_buttons, hit_button, notch_shape
+from .paint import notch_path, paint_art, paint_button, paint_icon
 
 log = logging.getLogger("olympus.notch")
 
@@ -64,6 +65,7 @@ def _font(size: float, bold: bool = False) -> QFont:
 
 class NotchWindow(QWidget):
     context_menu = Signal(QPoint)
+    open_big = Signal(str)   # minta notch besar dibuka di tab ini ("" = tab terakhir/otomatis)
 
     def __init__(self, screen, settings: NotchSettings | None = None,
                  send_command: Callable[[str], None] | None = None):
@@ -91,9 +93,14 @@ class NotchWindow(QWidget):
         self._intent_pos: QPointF | None = None
         self._intent_since = 0.0
         self._avoider = None
+        self.activity = None        # Live Activity yang sedang tampil (live/detector.Activity)
+        self.live = 0.0
+        self.timer = None           # TimerModel bersama (dari NotchManager)
 
         self._anim_expand = self._make_anim("expand")
         self._anim_yield = self._make_anim("yield_")
+        self._anim_live = self._make_anim("live")
+        self.setAcceptDrops(True)
 
         self._intent = QTimer(self, interval=40)      # niat hover: kursor diam di notch
         self._intent.timeout.connect(self._check_intent)
@@ -152,7 +159,7 @@ class NotchWindow(QWidget):
             if self._avoider:
                 self._avoider.mode = None  # paksa hitung ulang
                 self._avoider.check()
-            elif settings.behavior == "selalu_di_atas":
+            elif settings.behavior != avoid.YIELD:
                 self.set_mode(avoid.NORMAL)
         if not self._can_expand():
             self.set_expanded(False)
@@ -189,10 +196,11 @@ class NotchWindow(QWidget):
         self._update_timers()
 
     def _target_yield(self) -> float:
-        return 1.0 if (self.mode == avoid.YIELD and not self.peek) else 0.0
+        hold = self.peek or self.activity is not None
+        return 1.0 if (self.mode == avoid.YIELD and not hold) else 0.0
 
     def set_mode(self, mode: str):
-        if self.settings.behavior == "selalu_di_atas" and mode == avoid.YIELD:
+        if self.settings.behavior != avoid.YIELD and mode == avoid.YIELD:
             mode = avoid.NORMAL
         if mode == self.mode:
             return
@@ -210,14 +218,29 @@ class NotchWindow(QWidget):
         self._update_timers()
 
     def _apply_click_through(self):
-        through = self.mode == avoid.YIELD and not self.peek and self.expand < 0.01
+        through = (self.mode == avoid.YIELD and not self.peek and self.activity is None
+                   and self.expand < 0.01)
         handle = self.windowHandle()
         if handle is not None and bool(handle.flags() & Qt.WindowTransparentForInput) != through:
             handle.setFlag(Qt.WindowTransparentForInput, through)
 
     # ------------------------------------------------------------ geometri
     def shape(self):
-        return notch_shape(self.state is not None, self.expand, self.yield_)
+        return notch_shape(self.state is not None, self.expand, self.yield_, self.live)
+
+    # ------------------------------------------------------------ Live Activity
+    def show_activity(self, activity):
+        self.activity = activity
+        self._animate(self._anim_live, self.live, 1.0)
+        self._animate(self._anim_yield, self.yield_, self._target_yield())
+        self._apply_click_through()
+        self.update()
+
+    def clear_activity(self):
+        self.activity = None
+        self._animate(self._anim_live, self.live, 0.0)
+        self._animate(self._anim_yield, self.yield_, self._target_yield())
+        self._apply_click_through()
 
     def _relayout(self):
         s = self.shape()
@@ -354,19 +377,29 @@ class NotchWindow(QWidget):
     def mouseReleaseEvent(self, e):
         if e.button() != Qt.LeftButton:
             return
+        self._intent.stop()
         if self.expand > 0.95:
+            name = None
             if self.state is not None:
                 name = hit_button(e.position().x(), e.position().y(),
                                   expanded_buttons(self.width()))
                 if name and name == self._pressed and self._enabled(name):
                     self.send_command(name)
-            else:
-                self.set_expanded(False)  # klik kartu jam: tutup
+            if name is None:
+                # klik di luar tombol kartu: buka notch besar
+                self.open_big.emit("musik" if self.state is not None else "")
             self._pressed = None
             self.update()
-        elif self._can_expand():
-            self._intent.stop()
-            self.set_expanded(True)
+        elif self.settings.open_on == "klik" and self._can_expand():
+            self.set_expanded(True)    # mode klik: klik pertama = kartu, klik kedua = notch besar
+        else:
+            self.open_big.emit("")
+
+    # ------------------------------------------------------------ seret file
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+            self.open_big.emit("rak")
 
     def _enabled(self, name: str) -> bool:
         s = self.state
@@ -379,15 +412,7 @@ class NotchWindow(QWidget):
         s = self.shape()
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        path = QPainterPath()
-        w, h, r = float(s.width), float(s.height), s.radius
-        path.moveTo(0, 0)
-        path.lineTo(w, 0)
-        path.lineTo(w, h - r)
-        path.quadTo(w, h, w - r, h)
-        path.lineTo(r, h)
-        path.quadTo(0, h, 0, h - r)
-        path.closeSubpath()
+        path = notch_path(float(s.width), float(s.height), s.radius)
         lip = self.yield_ * (1 - self.expand)
         body = QColor(0, 0, 0)
         if lip > 0:
@@ -397,9 +422,13 @@ class NotchWindow(QWidget):
         p.setClipPath(path)
 
         compact_alpha = (1 - self.expand) * (1 - min(1.0, self.yield_ * 2))
-        if compact_alpha > 0.01:
-            p.setOpacity(compact_alpha)
+        live_alpha = compact_alpha * self.live if self.activity is not None else 0.0
+        if compact_alpha * (1 - self.live) > 0.01:
+            p.setOpacity(compact_alpha * (1 - self.live))
             self._paint_compact(p, s)
+        if live_alpha > 0.01:
+            p.setOpacity(live_alpha)
+            self._paint_activity(p, s)
         if self.expand > 0.35:
             p.setOpacity(min(1.0, (self.expand - 0.35) / 0.65))
             if self.state is not None:
@@ -412,24 +441,27 @@ class NotchWindow(QWidget):
         return format_clock(datetime.now(), self.settings.seconds)
 
     def _paint_art(self, p: QPainter, rect: QRectF, radius: float):
-        clip = QPainterPath()
-        clip.addRoundedRect(rect, radius, radius)
-        p.save()
-        p.setClipPath(clip, Qt.IntersectClip)
-        if self._art is not None and not self._art.isNull():
-            pm = self._art.scaled(round(rect.width() * 2), round(rect.height() * 2),
-                                  Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-            p.drawPixmap(rect, pm, QRectF(0, 0, pm.width(), pm.height()))
-        else:
-            p.fillRect(rect, QColor("#2a2d3e"))
-            p.setPen(FG_DIM)
-            p.setFont(_font(rect.height() * 0.42))
-            p.drawText(rect, Qt.AlignCenter, "♪")
-        p.restore()
+        paint_art(p, rect, radius, self._art)
+
+    def _paint_activity(self, p: QPainter, s):
+        a = self.activity
+        color = QColor(a.color)
+        paint_icon(p, a.icon, QRectF(16, (s.height - 16) / 2, 16, 16), color)
+        p.setPen(color)
+        p.setFont(_font(10, bold=True))
+        p.drawText(QRectF(40, 0, s.width - 56, s.height), Qt.AlignLeft | Qt.AlignVCenter, a.text)
+        if a.detail:
+            fm = QFontMetrics(p.font())
+            p.drawText(QRectF(40, 0, s.width - 56, s.height), Qt.AlignRight | Qt.AlignVCenter,
+                       fm.elidedText(a.detail, Qt.ElideRight, int(s.width / 2 - 40)))
 
     def _paint_compact(self, p: QPainter, s):
         has_media = self.state is not None
-        if show_clock(self.settings.clock, has_media):
+        if self.timer is not None and self.timer.active:
+            p.setPen(ACCENT)
+            p.setFont(_font(10, bold=True))
+            p.drawText(QRectF(0, 0, s.width, s.height), Qt.AlignCenter, self.timer.display())
+        elif show_clock(self.settings.clock, has_media):
             p.setPen(FG)
             p.setFont(_font(10, bold=True))
             p.drawText(QRectF(0, 0, s.width, s.height), Qt.AlignCenter, self._clock_text())
@@ -513,38 +545,5 @@ class NotchWindow(QWidget):
                            self._clock_text())
 
     def _paint_button(self, p: QPainter, name: str, r: QRectF):
-        enabled = self._enabled(name)
-        primary = name == "play_pause"
-        pressed = self._pressed == name
-        p.setPen(Qt.NoPen)
-        if primary:
-            p.setBrush(QColor("#d9d9e3") if pressed else FG)
-        else:
-            p.setBrush(QColor(255, 255, 255, 46 if pressed else 22))
-        p.drawEllipse(r)
-        color = QColor("#0d0e14") if primary else QColor(FG)  # salinan: jangan ubah FG global
-        if not enabled:
-            color.setAlpha(90)
-        p.setBrush(color)
-        cx, cy, k = r.center().x(), r.center().y(), r.width() * 0.22
-        path = QPainterPath()
-        if name == "play_pause" and self.state and self.state.playing:
-            p.drawRoundedRect(QRectF(cx - k * 0.9, cy - k, k * 0.62, 2 * k), 1.5, 1.5)
-            p.drawRoundedRect(QRectF(cx + k * 0.28, cy - k, k * 0.62, 2 * k), 1.5, 1.5)
-            return
-        if name == "play_pause":
-            path.moveTo(cx - k * 0.7, cy - k)
-            path.lineTo(cx + k * 1.0, cy)
-            path.lineTo(cx - k * 0.7, cy + k)
-        elif name == "next":
-            path.moveTo(cx - k, cy - k)
-            path.lineTo(cx + k * 0.5, cy)
-            path.lineTo(cx - k, cy + k)
-            p.drawRect(QRectF(cx + k * 0.55, cy - k, k * 0.4, 2 * k))
-        else:
-            path.moveTo(cx + k, cy - k)
-            path.lineTo(cx - k * 0.5, cy)
-            path.lineTo(cx + k, cy + k)
-            p.drawRect(QRectF(cx - k * 0.95, cy - k, k * 0.4, 2 * k))
-        path.closeSubpath()
-        p.drawPath(path)
+        playing = bool(self.state and self.state.playing)
+        paint_button(p, name, r, playing, self._enabled(name), self._pressed == name)

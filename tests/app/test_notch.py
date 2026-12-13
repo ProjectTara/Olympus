@@ -282,9 +282,10 @@ def manager(qapp, tmp_path):
     from olympus.config import Config
     from olympus.media.backend import FakeBackend
     from olympus.notch.manager import NotchManager
+    from olympus_launcher.state import Layout
     config = Config(tmp_path / "settings.json").load()
     fake = FakeBackend()
-    m = NotchManager(fake, config)
+    m = NotchManager(fake, config, Layout(tmp_path).ensure(), system_monitor=False)
     m.start()
     yield m, fake, config, qapp
     m.shutdown()
@@ -323,7 +324,7 @@ from olympus.config import Config
 from olympus.media.backend import FakeBackend
 from olympus.notch.manager import NotchManager
 cfg = Config(sys.argv[3]).load()
-m = NotchManager(FakeBackend(), cfg)
+m = NotchManager(FakeBackend(), cfg, system_monitor=False)
 m.start()
 app.processEvents()
 out = {"utama": [(s.name(), w.x(), w.y(), w.width()) for s, w in m.windows.items()]}

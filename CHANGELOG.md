@@ -6,6 +6,13 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 ## [Belum dirilis]
 
 ### Ditambahkan
+- Notch besar bertab: Musik, Rak (seret file masuk/keluar), Timer (hitung mundur/stopwatch,
+  tampil di notch kecil), Clip (riwayat teks di memori, isi rahasia dilewati), Sistem (klik untuk
+  menyalin, "Salin semua" untuk tiket). Dibuka dengan klik notch atau menyeret file ke notch.
+- Live Activity: charger, baterai lemah, internet putus/kembali, VPN aktif/mati, timer selesai.
+- Mode "Pesan ruang": strip 32 px (AppBar) yang memesan ruang di atas layar; peluncur melepas
+  AppBar yang tertinggal kalau aplikasi crash.
+- Menu: Live Activity dan Riwayat clipboard bisa dimatikan.
 - Jam di notch (selalu / hanya saat tidak ada media / mati, opsi detik) dan kartu jam + tanggal
   berbahasa Indonesia saat tidak ada media.
 - Notch per monitor (monitor utama atau semua monitor), mengikuti monitor yang dicolok/dicabut
