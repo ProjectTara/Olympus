@@ -20,7 +20,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      PREVIEW_VERSION: v0.2.0
+      PREVIEW_VERSION: v0.2.1
       QT_QPA_PLATFORM: offscreen
     defaults:
       run:
@@ -53,6 +53,41 @@ jobs:
           }
           & $iscc "/DAppVersion=$env:PREVIEW_VERSION" packaging\olympus.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Uji pasang, upgrade saat Olympus berjalan, dan uninstall
+        run: |
+          $setup = (Get-ChildItem dist\Olympus-Setup-*.exe).FullName
+          $app = Join-Path $env:LOCALAPPDATA "Olympus"
+          function Count-Olympus {
+            @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$app\*" }).Count
+          }
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=pasang1.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content pasang1.log; exit 1 }
+
+          Start-Process (Join-Path $app "runtimes\base\pythonw.exe") -ArgumentList "`"$app\boot.pyw`"" -WorkingDirectory $app
+          Start-Sleep 12
+          $n = Count-Olympus
+          Write-Host "proses Olympus berjalan: $n"
+          if ($n -lt 3) { Get-Content "$app\logs\*.log"; exit 1 }
+
+          # Pasang ulang saat Olympus berjalan: installer harus menutupnya sendiri.
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=pasang2.log' -Wait -PassThru
+          Select-String -Path pasang2.log -Pattern "Menghentikan|WMI|Olympus tidak keluar" | ForEach-Object { $_.Line }
+          if ($p.ExitCode -ne 0) { Get-Content pasang2.log -Tail 40; exit 1 }
+          if ((Count-Olympus) -ne 0) { Write-Host "masih ada proses Olympus"; exit 1 }
+          Get-Content "$app\logs\boot.log" -Tail 6
+          if (-not (Select-String -Path "$app\logs\boot.log" -Pattern "permintaan installer" -Quiet)) {
+            Write-Host "boot tidak mencatat permintaan berhenti dari installer"; exit 1
+          }
+
+          # Uninstall (uninstaller menyalin dirinya ke TEMP, jadi tunggu sampai folder runtime hilang).
+          Start-Process (Join-Path $app "runtimes\base\pythonw.exe") -ArgumentList "`"$app\boot.pyw`"" -WorkingDirectory $app
+          Start-Sleep 8
+          Start-Process (Join-Path $app "unins000.exe") -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          foreach ($i in 1..30) { if (-not (Test-Path "$app\runtimes")) { break }; Start-Sleep 1 }
+          if (Test-Path "$app\runtimes") { Write-Host "uninstall tidak menghapus runtime"; exit 1 }
+          if ((Count-Olympus) -ne 0) { Write-Host "proses Olympus tersisa setelah uninstall"; exit 1 }
+          Write-Host "pasang, upgrade, dan uninstall OK"
 
       - name: Zip portable dan SHA256SUMS
         run: |

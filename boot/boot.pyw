@@ -187,7 +187,15 @@ class Boot:
             return 1
 
     # ------------------------------------------------------------ loop utama
+    def quit_requested(self):
+        """Installer/uninstaller meminta Olympus berhenti (state/quit-request)."""
+        return (self.state / "quit-request").exists()
+
     def main(self):
+        try:
+            (self.state / "quit-request").unlink()  # sisa dari installer sebelumnya
+        except FileNotFoundError:
+            pass
         for _ in range(MAX_LOOPS):
             self.apply_pending()
             cur = self.current()
@@ -200,6 +208,9 @@ class Boot:
             rc = self.run_version(cur)
             if rc == 0:
                 return 0
+            if self.quit_requested():
+                self.log("berhenti atas permintaan installer (kode %s)" % rc)
+                return rc
             if rc == EXIT_RESTART:
                 continue
             h = self.health()

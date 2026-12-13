@@ -11,6 +11,9 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 - Mode Mengalah: notch jadi garis 4 px yang klik-tembus saat jendela aktif menyentuh
   area notch, zona panas di tepi atas, dan sembunyi otomatis saat layar penuh.
 - Menu tray: Tampilkan notch dan Perilaku notch (Mengalah / Selalu di atas).
+- Installer dan uninstaller menutup Olympus yang sedang berjalan: menulis
+  `state/quit-request` (aplikasi keluar rapi, boot tidak mengulang), lalu menghentikan paksa
+  kalau perlu. Diuji otomatis di CI: pasang, upgrade saat berjalan, uninstall.
 - Installer pratinjau menulis `state/pending`, jadi pasang di atas versi lama tetap bisa rollback.
 - Boot (`boot/boot.pyw`): memasang versi pending secara atomik, mencoba ulang sekali,
   lalu rollback ke versi sebelumnya kalau versi baru gagal dua kali sebelum sehat.

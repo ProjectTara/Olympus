@@ -79,6 +79,11 @@ class TrayApp:
             self.window.show()
 
         QTimer.singleShot(HEALTHY_AFTER_MS, self.mark_healthy)
+        # Installer/uninstaller menulis state/quit-request: keluar rapi supaya file bisa diganti.
+        self.quit_timer = QTimer()
+        self.quit_timer.setInterval(1000)
+        self.quit_timer.timeout.connect(self._check_quit_request)
+        self.quit_timer.start()
         if self.config["cek_update_otomatis"]:
             QTimer.singleShot(FIRST_CHECK_MS, lambda: self.check(manual=False))
             self.timer = QTimer()
@@ -111,6 +116,11 @@ class TrayApp:
         self.config["perilaku_notch"] = value
         self.config.save()
         self.notch.set_behavior(value)
+
+    def _check_quit_request(self):
+        if (self.layout.state / "quit-request").exists():
+            log.info("installer meminta Olympus berhenti")
+            self.app.exit(0)
 
     # ------------------------------------------------------------ health
     def mark_healthy(self):

@@ -27,7 +27,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName=Olympus
 UninstallDisplayIcon={app}\runtimes\base\pythonw.exe
-CloseApplications=yes
+; Olympus ditutup oleh [Code] di bawah (quit-request lalu paksa), bukan Restart Manager.
+CloseApplications=no
 
 [Messages]
 WelcomeLabel2=Ini akan memasang Olympus {#AppVersion} (pratinjau) ke folder pengguna Anda.%n%nTidak butuh hak admin. Isi versi ini masih ikon tray untuk menguji boot dan update.
@@ -66,3 +67,100 @@ Type: filesandordirs; Name: "{app}\state"
 Type: filesandordirs; Name: "{app}\repo"
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\runtimes"
+
+[Code]
+{ Menutup Olympus sebelum file diganti atau dihapus.
+  1. Tulis state\quit-request: versi baru keluar rapi dalam 1 detik, dan boot tidak mengulang.
+  2. Tunggu sampai 10 detik.
+  3. Masih ada? Hentikan paksa semua proses dari folder Olympus, boot.pyw lebih dulu,
+     supaya boot versi lama tidak sempat menjalankan ulang aplikasi. }
+
+function OlympusQuery(): Variant;
+var
+  Locator, Service: Variant;
+  Pattern: String;
+begin
+  Pattern := ExpandConstant('{app}') + '\%';
+  StringChangeEx(Pattern, '\', '\\', True);
+  StringChangeEx(Pattern, '''', '\''', True);
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Service := Locator.ConnectServer('.', 'root\CIMV2');
+  Result := Service.ExecQuery('SELECT ProcessId, CommandLine FROM Win32_Process WHERE ExecutablePath LIKE ''' + Pattern + '''');
+end;
+
+procedure TerminatePass(BootOnly: Boolean);
+var
+  Procs, P: Variant;
+  I: Integer;
+  Cmd: String;
+begin
+  Procs := OlympusQuery();
+  for I := 0 to Procs.Count - 1 do
+  begin
+    P := Procs.ItemIndex(I);
+    Cmd := '';
+    try
+      Cmd := P.CommandLine;
+    except
+    end;
+    if (not BootOnly) or (Pos('boot.pyw', Lowercase(Cmd)) > 0) then
+    begin
+      Log('Menghentikan proses ' + IntToStr(P.ProcessId) + ': ' + Cmd);
+      try
+        P.Terminate();
+      except
+        Log('Gagal menghentikan: ' + GetExceptionMessage);
+      end;
+    end;
+  end;
+end;
+
+function StopOlympus(): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if not DirExists(ExpandConstant('{app}')) then
+    exit;
+  try
+    if OlympusQuery().Count = 0 then
+      exit;
+    ForceDirectories(ExpandConstant('{app}\state'));
+    SaveStringToFile(ExpandConstant('{app}\state\quit-request'), 'installer', False);
+    for I := 1 to 20 do
+    begin
+      Sleep(500);
+      if OlympusQuery().Count = 0 then
+        exit;
+    end;
+    Log('Olympus tidak keluar sendiri; dihentikan paksa');
+    TerminatePass(True);
+    Sleep(300);
+    TerminatePass(False);
+    for I := 1 to 10 do
+    begin
+      Sleep(300);
+      if OlympusQuery().Count = 0 then
+        exit;
+    end;
+    Result := 'Olympus masih berjalan dan tidak bisa ditutup otomatis.' + #13#10 +
+              'Tutup Olympus dari ikon tray (Keluar), lalu jalankan installer lagi.';
+  except
+    Log('Pengecekan proses lewat WMI gagal: ' + GetExceptionMessage);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := StopOlympus();
+end;
+
+function InitializeUninstall(): Boolean;
+var
+  Msg: String;
+begin
+  Msg := StopOlympus();
+  if Msg <> '' then
+    MsgBox(Msg, mbError, MB_OK);
+  Result := Msg = '';
+end;

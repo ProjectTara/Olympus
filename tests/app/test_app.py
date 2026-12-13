@@ -80,3 +80,24 @@ def test_config_choice_validation(tmp_path):
     c["perilaku_notch"] = "selalu_di_atas"
     with pytest.raises(KeyError):
         c["perilaku_notch"] = "terbang"
+
+
+@pytest.mark.gui
+def test_app_quits_on_installer_request(tmp_path):
+    """Installer menulis state/quit-request; aplikasi harus keluar rapi dengan kode 0."""
+    pytest.importorskip("PySide6")
+    import time
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "OLYMPUS_HOME": str(tmp_path),
+           "OLYMPUS_VERSION": "v1.0.0",
+           "PYTHONPATH": os.pathsep.join([str(ROOT / "launcher"), str(ROOT / "app")])}
+    env.pop("OLYMPUS_SMOKE_TEST", None)
+    proc = subprocess.Popen([sys.executable, "-m", "olympus"], env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(3)
+        assert proc.poll() is None, "aplikasi berhenti terlalu cepat"
+        (tmp_path / "state" / "quit-request").write_text("tes")
+        assert proc.wait(timeout=15) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()

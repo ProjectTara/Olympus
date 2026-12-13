@@ -31,6 +31,8 @@ ctl_path.write_text(json.dumps(ctl))
 if v in ctl.get("healthy", []):
     hp = home / "state" / "health.json"
     h = json.loads(hp.read_text()); h["healthy"] = True; hp.write_text(json.dumps(h))
+if v in ctl.get("set_quit", []):
+    (home / "state" / "quit-request").write_text("tes")
 if v in ctl.get("set_pending", {}):
     (home / "state" / "pending").write_text(ctl["set_pending"][v] + "\\n")
 with open(home / "runs.log", "a") as f:
@@ -212,3 +214,21 @@ def test_state_format_matches_launcher(home, tmp_path):
     assert b.bad() == {"v0.9.0"}
     layout.mark_healthy("v1.1.0")
     assert b.health() == {"version": "v1.1.0", "attempts": 0, "healthy": True}
+
+
+def test_quit_request_stops_without_retry_or_rollback(home):
+    """Installer menulis quit-request lalu mematikan proses: boot tidak boleh mengulang."""
+    home.install("v1.0.0", "v1.1.0")
+    home.set_ptr("current", "v1.1.0")
+    home.set_ptr("previous", "v1.0.0")
+    home.control({"v1.1.0": [1, 1], "set_quit": ["v1.1.0"]})
+    assert home.boot() == 1
+    assert home.runs() == ["v1.1.0 1"]
+    assert home.ptr("current") == "v1.1.0" and home.bad() == []
+
+
+def test_stale_quit_request_is_cleared_on_start(home):
+    home.install("v1.0.0")
+    home.set_ptr("quit-request", "installer")
+    assert home.boot() == 0
+    assert home.ptr("quit-request") is None
