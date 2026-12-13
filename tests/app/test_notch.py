@@ -330,8 +330,11 @@ cfg["monitor_notch"] = "semua"
 m.apply_config()
 app.processEvents()
 out["semua"] = sorted((s.name(), w.x(), w.y(), w.width()) for s, w in m.windows.items())
-print(json.dumps(out))
+print(json.dumps(out), flush=True)
 m.shutdown()
+app.processEvents()
+import os
+os._exit(0)  # hindari urutan pembongkaran objek Qt saat interpreter keluar
 """
 
 
@@ -355,7 +358,7 @@ def test_one_notch_per_monitor(tmp_path):
     r = subprocess.run([sys.executable, "-c", MULTI, str(root / "launcher"), str(root / "app"),
                         str(tmp_path / "settings.json")], env=env, capture_output=True, text=True,
                        timeout=60)
-    assert r.returncode == 0, r.stderr
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out["utama"] == [["Laptop", (1920 - IDLE[0]) // 2, 0, IDLE[0]]]
     assert out["semua"] == [["Laptop", (1920 - IDLE[0]) // 2, 0, IDLE[0]],
