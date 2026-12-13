@@ -102,3 +102,15 @@ def test_real_git_ssh_signed_tag_passes_launcher_checks(tmp_path):
         release.check_tag_object(raw, "v1.0.0", commit, "b" * 64, [keys["laptop"]])
     with pytest.raises(release.ReleaseError):                    # ref berbeda dengan nama di objek
         release.check_tag_object(raw, "v1.0.1", commit, manifest, [keys["laptop"]])
+
+
+def test_runtime_lock_is_well_formed():
+    """Setiap baris: nama==versi [; penanda] --hash=sha256:<64 hex>. Penanda setelah --hash
+    membuat pip membaca ';' sebagai bagian hash (pernah terjadi di CI)."""
+    import re
+    lock = Path(__file__).resolve().parents[1] / "requirements" / "runtime.lock"
+    pat = re.compile(r'^[a-z0-9.\-]+==[0-9!.a-z]+(; sys_platform == "win32")? --hash=sha256:[0-9a-f]{64}$')
+    rows = [l for l in lock.read_text(encoding="utf-8").splitlines() if l and not l.startswith("#")]
+    assert rows and all(pat.match(l) for l in rows), [l for l in rows if not pat.match(l)]
+    names = {l.split("==")[0] for l in rows}
+    assert {"dulwich", "cryptography", "pyside6-essentials", "truststore", "winrt-runtime"} <= names

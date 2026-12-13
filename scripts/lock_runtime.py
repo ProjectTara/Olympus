@@ -55,7 +55,7 @@ def main() -> int:
             version = _metadata_version(whl)   # nama file tidak memuat epoch (mis. 4!10.0...)
             digest = hashlib.sha256(whl.read_bytes()).hexdigest()
             marker = '; sys_platform == "win32"' if norm in win_only or norm.startswith("winrt") else ""
-            rows.append(f"{norm}=={version} --hash=sha256:{digest}{marker}")
+            rows.append(f"{norm}=={version}{marker} --hash=sha256:{digest}")   # penanda SEBELUM --hash
         if not rows:
             print("tidak ada wheel terunduh", file=sys.stderr)
             return 1
