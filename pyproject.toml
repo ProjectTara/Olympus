@@ -1,0 +1,12 @@
+[project]
+name = "olympus"
+version = "1.0.0"
+description = "Notch dan taskbar pengganti untuk Windows, diperbarui lewat Git bertanda tangan"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["launcher", "app"]
+testpaths = ["tests"]
+markers = [
+    "gui: tes yang butuh PySide6 (dijalankan dengan QT_QPA_PLATFORM=offscreen)",
+]

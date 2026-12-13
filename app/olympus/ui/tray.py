@@ -1,0 +1,149 @@
+"""Ikon tray placeholder tahap 1: versi, Cek update, Buka log, Keluar.
+
+Kalau tray tidak tersedia (misalnya CI offscreen), jendela kecil dipakai sebagai gantinya.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Qt
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import (QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon,
+                               QVBoxLayout, QWidget)
+
+from .. import APP_NAME, VERSION, update_client
+from olympus_launcher import EXIT_RESTART
+from olympus_launcher.state import Layout
+
+log = logging.getLogger("olympus.ui")
+
+HEALTHY_AFTER_MS = 20_000
+FIRST_CHECK_MS = 60_000
+
+
+def make_icon() -> QIcon:
+    pm = QPixmap(64, 64)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setBrush(QColor("#4f6bff"))
+    p.setPen(Qt.NoPen)
+    p.drawRoundedRect(4, 4, 56, 56, 16, 16)
+    p.setBrush(QColor("#ffffff"))
+    p.drawEllipse(22, 22, 20, 20)
+    p.end()
+    return QIcon(pm)
+
+
+class _Bridge(QObject):
+    """Mengirim hasil kerja thread latar ke thread GUI."""
+    checked = Signal(dict, bool)
+    prepared = Signal(dict)
+
+
+class TrayApp:
+    def __init__(self, app: QApplication, layout: Layout, config):
+        self.app, self.layout, self.config = app, layout, config
+        self.busy = False
+        self.bridge = _Bridge()
+        self.bridge.checked.connect(self._on_checked)
+        self.bridge.prepared.connect(self._on_prepared)
+
+        self.menu = QMenu()
+        title = QAction(f"{APP_NAME} {VERSION}", self.menu)
+        title.setEnabled(False)
+        self.menu.addAction(title)
+        self.menu.addSeparator()
+        self.act_check = self.menu.addAction("Cek update")
+        self.act_check.triggered.connect(lambda: self.check(manual=True))
+        self.menu.addAction("Buka folder log").triggered.connect(self.open_logs)
+        self.menu.addSeparator()
+        self.menu.addAction("Keluar").triggered.connect(lambda: self.app.exit(0))
+
+        self.tray = None
+        self.window = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(make_icon())
+            self.tray.setToolTip(f"{APP_NAME} {VERSION}")
+            self.tray.setContextMenu(self.menu)
+            self.tray.show()
+        else:
+            self.window = QWidget()
+            self.window.setWindowTitle(APP_NAME)
+            box = QVBoxLayout(self.window)
+            box.addWidget(QLabel(f"{APP_NAME} {VERSION} berjalan (tray tidak tersedia)."))
+            self.window.show()
+
+        QTimer.singleShot(HEALTHY_AFTER_MS, self.mark_healthy)
+        if self.config["cek_update_otomatis"]:
+            QTimer.singleShot(FIRST_CHECK_MS, lambda: self.check(manual=False))
+            self.timer = QTimer()
+            self.timer.setInterval(self.config["interval_cek_jam"] * 3600 * 1000)
+            self.timer.timeout.connect(lambda: self.check(manual=False))
+            self.timer.start()
+
+    # ------------------------------------------------------------ health
+    def mark_healthy(self):
+        self.layout.mark_healthy(VERSION)
+        log.info("%s dinyatakan sehat", VERSION)
+
+    # ------------------------------------------------------------ update
+    def check(self, manual: bool):
+        if self.busy:
+            return
+        self.busy = True
+        self.act_check.setEnabled(False)
+        threading.Thread(target=lambda: self.bridge.checked.emit(update_client.check(), manual),
+                         daemon=True).start()
+
+    def _on_checked(self, result: dict, manual: bool):
+        status = result.get("status")
+        if status == "update":
+            tag = result["tag"]
+            ask = QMessageBox.question(
+                None, APP_NAME,
+                f"{APP_NAME} {tag} tersedia (sekarang {VERSION}).\n\n"
+                "Unduh dan verifikasi sekarang? Aplikasi tetap berjalan selama proses ini.")
+            if ask == QMessageBox.Yes:
+                threading.Thread(
+                    target=lambda: self.bridge.prepared.emit(
+                        update_client.prepare(tag, result["sha"])), daemon=True).start()
+                return
+        elif manual and status == "none":
+            self.notify(f"{APP_NAME} {VERSION} sudah versi terbaru.")
+        elif manual:
+            self.notify(f"Cek update gagal: {result.get('message', 'tidak diketahui')}", error=True)
+        elif status == "error":
+            log.warning("cek update otomatis gagal: %s", result.get("message"))
+        self._done()
+
+    def _on_prepared(self, result: dict):
+        self._done()
+        if result.get("status") != "ready":
+            self.notify(f"Update ditolak: {result.get('message', 'tidak diketahui')}", error=True)
+            return
+        tag = result["tag"]
+        ask = QMessageBox.question(
+            None, APP_NAME,
+            f"{APP_NAME} {tag} sudah diverifikasi dan siap.\n\n"
+            "Mulai ulang sekarang? Kalau tidak, versi baru dipakai saat Olympus dibuka lagi.")
+        if ask == QMessageBox.Yes:
+            log.info("restart untuk memasang %s", tag)
+            self.app.exit(EXIT_RESTART)
+
+    def _done(self):
+        self.busy = False
+        self.act_check.setEnabled(True)
+
+    # ------------------------------------------------------------ lain-lain
+    def notify(self, text: str, error: bool = False):
+        log.info("notifikasi: %s", text)
+        if self.tray:
+            icon = QSystemTrayIcon.Warning if error else QSystemTrayIcon.Information
+            self.tray.showMessage(APP_NAME, text, icon, 6000)
+        else:
+            QMessageBox.information(None, APP_NAME, text)
+
+    def open_logs(self):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.layout.logs)))

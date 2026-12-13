@@ -1,0 +1,4 @@
+# Semua file teks memakai LF di repo dan saat checkout, supaya manifest sama di semua PC.
+* text=auto eol=lf
+*.png binary
+*.ico binary

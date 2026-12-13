@@ -1,0 +1,3 @@
+# Kunci publik yang boleh menandatangani rilis Olympus (format allowed_signers Git).
+# Harus sama dengan ALLOWED_SIGNERS di launcher/olympus_launcher/trusted_keys.py.
+# Masih kosong di tahap 1; kunci asli ditambahkan di tahap 4.

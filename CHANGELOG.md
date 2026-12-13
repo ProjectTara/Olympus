@@ -1,0 +1,20 @@
+# Changelog
+
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
+Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
+
+## [Belum dirilis]
+
+### Ditambahkan
+- Boot (`boot/boot.pyw`): memasang versi pending secara atomik, mencoba ulang sekali,
+  lalu rollback ke versi sebelumnya kalau versi baru gagal dua kali sebelum sehat.
+- Peluncur (`olympus_launcher`):
+  - cek dan ambil tag rilis lewat dulwich (depth 1),
+  - verifikasi tanda tangan SSH Ed25519 (format SSHSIG),
+  - tolak tag yang diganti nama, downgrade, dan versi yang pernah gagal,
+  - verifikasi manifest SHA-256 sebelum folder versi diberi nama final,
+  - watchdog yang memunculkan lagi taskbar asli saat aplikasi berhenti.
+- Aplikasi placeholder: ikon tray dengan Cek update, Buka folder log, dan Keluar.
+- `scripts/dev_trial.py` untuk uji coba lokal update dan rollback, tanpa Git CLI.
+- Tes pytest (unit, update end-to-end, boot, aplikasi, integrasi) dan CI GitHub Actions
+  di Linux dan Windows.
