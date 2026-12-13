@@ -5,6 +5,13 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (v0.5.6)
+- Klik `^` kedua (atau hitung mundur habis) tidak menurunkan taskbar asli: selama taskbar
+  autohide memegang fokus, Explorer terus menampilkannya. Sekarang panel ikon ditutup (Esc,
+  hanya kalau fokus di shell) dan fokus dikembalikan ke jendela sebelumnya (atau desktop),
+  lalu taskbar disembunyikan dan dicek ulang 300 ms kemudian.
+- Pulau dinaikkan di atas taskbar asli saat `^` aktif, jadi tombol `^` tetap terlihat utuh.
+
 ### Diperbaiki (v0.5.5)
 - Panel ikon tersembunyi (milik Windows) dipindah ke atas tombol `^`, tidak lagi di pojok kanan.
   Kalau Explorer mengembalikan posisinya, dicoba sekali lagi lalu dibiarkan.

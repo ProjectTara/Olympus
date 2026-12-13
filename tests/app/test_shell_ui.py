@@ -61,7 +61,25 @@ class FakeApi:
     over_shell = False
     overflow_ok = True
     revealed = True
+    shell_focus = False
     flyout = 0
+
+    def shell_has_focus(self):
+        return self.shell_focus
+
+    def dismiss_shell_focus(self):
+        if self.shell_focus:
+            self.calls.append(("esc",))
+            self.shell_focus = False
+
+    def is_window(self, h):
+        return bool(h)
+
+    def desktop_window(self):
+        return 9
+
+    def bring_to_top(self, h):
+        self.calls.append(("top", h))
     flyout_rect = (1700, 900, 1914, 1030)
     sticky = True
 
@@ -338,6 +356,26 @@ def test_shell_manager_toggle_and_emergency(qapp_shell, tmp_path):
     api.flyout, api.sticky = 0, True
     w.peek_requested.emit()                            # klik kedua: selesai
     assert not m.peeking
+    # fokus masih di panel/taskbar: Esc lalu fokus kembali ke jendela sebelumnya
+    api.fg = 4242
+    w.peek_requested.emit()
+    assert m._prev_fg == 4242
+    m._open_overflow()
+    assert ("top", int(w.winId())) in api.calls         # pulau di atas taskbar asli
+    api.shell_focus = True
+    api.calls.clear()
+    w.peek_requested.emit()
+    assert api.calls[:2] == [("esc",), ("activate", 4242)] and not api.visible
+    # pengguna sudah pindah aplikasi sendiri: tidak ada Esc, fokus tidak dicuri
+    w.peek_requested.emit()
+    api.calls.clear()
+    w.peek_requested.emit()
+    assert ("esc",) not in api.calls and not any(c[0] == "activate" for c in api.calls)
+    api.fg = 0
+    w.peek_requested.emit()                            # tidak ada jendela sebelumnya: ke desktop
+    api.shell_focus = True
+    w.peek_requested.emit()
+    assert ("activate", 9) in api.calls
     # Win+B tidak menaikkan taskbar: cadangan matikan autohide, lalu coba sekali lagi
     api.revealed = False
     w.peek_requested.emit()

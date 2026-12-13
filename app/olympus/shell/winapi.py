@@ -63,6 +63,7 @@ if IS_WINDOWS:
     _GetAncestor = _fn(user32, "GetAncestor", wt.HWND, wt.HWND, wt.UINT)
     _GetClassNameW = _fn(user32, "GetClassNameW", ctypes.c_int, wt.HWND, wt.LPWSTR, ctypes.c_int)
     _GetWindowRect = _fn(user32, "GetWindowRect", wt.BOOL, wt.HWND, ctypes.POINTER(wt.RECT))
+    _IsWindow = _fn(user32, "IsWindow", wt.BOOL, wt.HWND)
     _MonitorFromWindow = _fn(user32, "MonitorFromWindow", wt.HMONITOR, wt.HWND, wt.DWORD)
 
     class MONITORINFO(ctypes.Structure):
@@ -380,6 +381,36 @@ def place_above(anchor_x: int, anchor_top: int, size: tuple[int, int],
     x = max(mon[0] + gap, min(anchor_x - w // 2, mon[2] - w - gap))
     y = max(mon[1] + gap, anchor_top - h - gap)
     return x, y
+
+
+def is_window(hwnd: int) -> bool:
+    return bool(IS_WINDOWS and hwnd and _IsWindow(hwnd))
+
+
+def shell_has_focus() -> bool:
+    """True kalau fokus keyboard ada di taskbar asli atau panel ikon tersembunyinya."""
+    if not IS_WINDOWS:
+        return False
+    h = foreground()
+    return bool(h) and is_shell_class(class_name(_GetAncestor(h, 2) or h))
+
+
+def dismiss_shell_focus():
+    """Esc: tutup panel ikon tersembunyi. Hanya dikirim kalau fokus memang di shell,
+    supaya Esc tidak pernah sampai ke aplikasi pengguna."""
+    if shell_has_focus():
+        press(0x1B)
+
+
+def desktop_window() -> int:
+    """Jendela desktop (ikon desktop). Tujuan fokus kalau tidak ada jendela sebelumnya."""
+    return int(_FindWindowW("Progman", None) or 0) if IS_WINDOWS else 0
+
+
+def bring_to_top(hwnd: int):
+    """Naikkan jendela topmost kita di atas taskbar asli (keduanya topmost)."""
+    if IS_WINDOWS and hwnd:
+        _SetWindowPos(hwnd, wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # TOPMOST; NOSIZE|NOMOVE|NOACTIVATE
 
 
 def tray_has_overflow() -> bool:

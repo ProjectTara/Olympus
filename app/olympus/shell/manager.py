@@ -31,6 +31,7 @@ OVERFLOW_DELAY_MS = 450    # jeda Win+B (fokus tray) lalu Enter (buka ikon terse
 PEEK_GRACE_S = 1.5         # waktu taskbar autohide untuk naik sebelum dicek
 FLYOUT_POLL_MS = 50        # cari panel ikon tersembunyi setelah Enter...
 FLYOUT_TRIES = 30          # ...paling lama 1,5 detik
+HIDE_RECHECK_MS = 300      # setelah selesai: pastikan taskbar asli benar-benar tersembunyi
 
 
 class ShellManager(QObject):
@@ -54,6 +55,7 @@ class ShellManager(QObject):
         self._peek_started = 0.0
         self._flyout_tries = 0
         self._flyout_moved = 0
+        self._prev_fg = 0
         self._peek_tick = QTimer(self, interval=PEEK_TICK_MS)
         self._peek_tick.timeout.connect(self._on_peek_tick)
         self._rebuild_soon = QTimer(self, singleShot=True, interval=500)
@@ -122,6 +124,11 @@ class ShellManager(QObject):
         if on == self.peeking or (on and not self.active):
             return
         self.peeking = on
+        if on:
+            fg = self.api.foreground()
+            self._prev_fg = fg if fg not in self._own_hwnds() else 0
+        else:
+            self._release_shell_focus()
         self.taskbar.peek(on)
         for w in self.windows.values():
             w.set_peek_visual(on)
@@ -136,6 +143,26 @@ class ShellManager(QObject):
                                   "Ikon tray Windows dibuka di monitor utama.", source)
         else:
             self._peek_tick.stop()
+            QTimer.singleShot(HIDE_RECHECK_MS, self.taskbar.ensure_hidden)
+
+    def _own_hwnds(self) -> set:
+        return {int(w.winId()) for w in self.windows.values()}
+
+    def _release_shell_focus(self):
+        """Selesai mengintip: tutup panel ikon (Esc, hanya kalau fokus di shell) dan kembalikan
+        fokus ke jendela sebelumnya. Selama taskbar autohide memegang fokus, Explorer terus
+        menampilkannya, jadi menyembunyikannya saja tidak cukup."""
+        if not self.api.shell_has_focus():
+            return                      # pengguna sudah pindah ke aplikasi lain: jangan ganggu
+        self.api.dismiss_shell_focus()
+        target = self._prev_fg if self._prev_fg and self.api.is_window(self._prev_fg) \
+            else self.api.desktop_window()
+        if target:
+            self.api.activate(target)
+
+    def _raise_islands(self):
+        for w in self.windows.values():
+            self.api.bring_to_top(int(w.winId()))
 
     def _open_overflow(self, retried: bool = False):
         if not self.peeking:
@@ -147,6 +174,7 @@ class ShellManager(QObject):
             self.api.focus_tray()
             QTimer.singleShot(OVERFLOW_DELAY_MS, lambda: self._open_overflow(retried=True))
             return
+        self._raise_islands()           # tombol ^ tetap terlihat dan bisa diklik di atas taskbar asli
         if not self.api.open_overflow_if_safe():
             log.info("panel ikon tersembunyi tidak dibuka otomatis (fokus/tombol tidak ada)")
             return
