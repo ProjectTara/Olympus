@@ -103,7 +103,9 @@ class TrayApp:
     def _on_setting(self, key, value):
         self.config[key] = value
         self.config.save()
-        if key == "taskbar_aktif":
+        if key == "monitor_taskbar":
+            self.shell.apply_config(force=True)
+        elif key == "taskbar_aktif":
             if value and not self.config["sudah_lihat_petunjuk_taskbar"]:
                 self.notify("Taskbar pengganti aktif. Kalau ada masalah, tekan Ctrl+Alt+Shift+T "
                             "untuk mengembalikan taskbar Windows.")

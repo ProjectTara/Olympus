@@ -12,8 +12,8 @@ di folder pengguna, dan diperbarui lewat Git ke tag rilis yang ditandatangani.
 Setiap push ke `main` membuat prerelease **pratinjau** di halaman
 [Releases](https://github.com/ProjectTara/Olympus/releases/tag/pratinjau):
 
-- `Olympus-Setup-v0.5.0-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
-- `Olympus-portable-v0.5.0-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
+- `Olympus-Setup-v0.5.1-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
+- `Olympus-portable-v0.5.1-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
 - `SHA256SUMS.txt`: hash untuk mencocokkan unduhan.
 
 Ini bukan rilis resmi. Exe belum ditandatangani, dan update dari GitHub ditolak sampai
@@ -79,7 +79,7 @@ taskbar otomatis" milik Anda dicatat dulu di `state\taskbar.json`, lalu dipulihk
 aplikasi saat keluar, **Ctrl+Alt+Shift+T** (darurat), peluncur saat aplikasi crash, boot saat
 Olympus dibuka lagi, dan installer/uninstaller. Manual: `pythonw.exe boot.pyw --restore-taskbar`.
 
-Batasan: pulau hanya di monitor utama; ikon tray aplikasi lain lewat tombol `^`.
+Monitor: bawaan **semua monitor** (pulau di setiap layar, taskbar asli di semua layar disembunyikan); bisa diganti **Monitor utama saja** dari menu **Monitor taskbar**. Setiap pulau menampilkan semua aplikasi. Ikon tray aplikasi lain lewat tombol `^`.
 
 Uji manual setelah memasang:
 1. Putar lagu di Spotify atau video YouTube. Notch menampilkan sampul dan equalizer.

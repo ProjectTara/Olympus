@@ -27,9 +27,10 @@ STATE_FILE = "taskbar.json"
 
 
 class NativeTaskbar:
-    def __init__(self, state_dir: Path | None, api=winapi):
+    def __init__(self, state_dir: Path | None, api=winapi, primary_only: bool = True):
         self.state_dir = Path(state_dir) if state_dir else None
         self.api = api
+        self.primary_only = primary_only   # False: taskbar di monitor lain juga disembunyikan
         self.active = False
         self.peeking = False
 
@@ -53,26 +54,26 @@ class NativeTaskbar:
             atomic_write_text(self._file, json.dumps({"active": True, "autohide_original": original}))
         if not original:
             self.api.set_autohide(True)
-        self.api.set_native_taskbar_visible(False)
+        self.api.set_native_taskbar_visible(False, primary_only=self.primary_only)
         self.active = True
         self.peeking = False
         log.info("taskbar asli disembunyikan (autohide asli: %s)", original)
 
     def ensure_hidden(self):
         """Explorer kadang memunculkan taskbar lagi (mis. setelah tombol Win)."""
-        if self.active and not self.peeking and self.api.native_taskbar_visible():
-            self.api.set_native_taskbar_visible(False)
+        if self.active and not self.peeking and self.api.native_taskbar_visible(self.primary_only):
+            self.api.set_native_taskbar_visible(False, primary_only=self.primary_only)
 
     def peek(self, on: bool):
         """Tampilkan taskbar asli sementara (tombol ^) untuk ikon tray aplikasi lain."""
         if not self.active:
             return
         self.peeking = on
-        self.api.set_native_taskbar_visible(on)
+        self.api.set_native_taskbar_visible(on, primary_only=self.primary_only)
 
     def release(self):
         saved = self._read()
-        self.api.set_native_taskbar_visible(True)
+        self.api.set_native_taskbar_visible(True, primary_only=False)   # selalu semua monitor
         if saved is not None and not saved.get("autohide_original", True):
             self.api.set_autohide(False)
         if self._file:

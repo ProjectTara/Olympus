@@ -98,7 +98,7 @@ class IslandsWindow(QWidget):
     explorer_restarted = Signal()  # pesan TaskbarCreated: Explorer dimulai ulang
     peek_toggled = Signal(bool)
 
-    def __init__(self, screen, pins: PinStore, api=winapi, state_dir=None):
+    def __init__(self, screen, pins: PinStore, api=winapi, state_dir=None, hotkey: bool = True):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                          | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -109,6 +109,7 @@ class IslandsWindow(QWidget):
         self.pins = pins
         self.api = api
         self.state_dir = state_dir
+        self.hotkey = hotkey              # pintasan darurat hanya bisa didaftarkan sekali
         self.entries: list[AppEntry] = []
         self.fg = 0
         self.layout_: Layout | None = None
@@ -146,7 +147,7 @@ class IslandsWindow(QWidget):
                                  lambda: avoid.monitor_rect(hwnd), self.state_dir,
                                  on_fullscreen=self._on_fullscreen)
             self.appbar.register()
-            if not self.api.register_hotkey(hwnd, HOTKEY_ID, winapi.MOD_CONTROL | winapi.MOD_ALT
+            if self.hotkey and not self.api.register_hotkey(hwnd, HOTKEY_ID, winapi.MOD_CONTROL | winapi.MOD_ALT
                                             | winapi.MOD_SHIFT, winapi.KEY_T):
                 log.warning("pintasan darurat Ctrl+Alt+Shift+T gagal didaftarkan")
         for t in (self._poll, self._status_timer, self._clock):
@@ -159,7 +160,7 @@ class IslandsWindow(QWidget):
         if self.appbar is not None:
             self.appbar.remove()
             self.appbar = None
-        if winapi.IS_WINDOWS:
+        if winapi.IS_WINDOWS and self.hotkey:
             self.api.unregister_hotkey(int(self.winId()), HOTKEY_ID)
         self.hide()
 
@@ -201,7 +202,8 @@ class IslandsWindow(QWidget):
         self._relayout()
 
     def icon_for(self, entry: AppEntry) -> QPixmap:
-        path = (entry.pin.path if entry.pin else "") or entry.exe
+        # Ikon dari exe tujuan, bukan dari .lnk: ikon .lnk membawa panah pintasan.
+        path = (entry.pin.target if entry.pin else "") or entry.exe or (entry.pin.path if entry.pin else "")
         if entry.key not in self._icons:
             pm = QPixmap()
             if path:

@@ -213,6 +213,12 @@ class Boot:
             tray = user32.FindWindowW("Shell_TrayWnd", None)
             if tray:
                 user32.ShowWindow(tray, 5)
+            other = None
+            while True:  # taskbar di monitor lain
+                other = user32.FindWindowExW(None, other, "Shell_SecondaryTrayWnd", None)
+                if not other:
+                    break
+                user32.ShowWindow(other, 5)
             if not saved.get("autohide_original", True):
                 fn = ctypes.WINFUNCTYPE(ctypes.c_size_t, wt.DWORD, ctypes.c_void_p)(
                     ("SHAppBarMessage", ctypes.windll.shell32))

@@ -1,6 +1,12 @@
-"""Menyalakan/mematikan taskbar pengganti sesuai pengaturan "taskbar_aktif".
+"""Menyalakan/mematikan taskbar pengganti sesuai pengaturan.
 
-Pulau hanya di monitor utama. Taskbar asli di monitor lain dibiarkan apa adanya.
+- "taskbar_aktif": nyala/mati.
+- "monitor_taskbar" = "semua" (bawaan): satu set pulau di setiap monitor, dan taskbar
+  asli di semua monitor disembunyikan. "utama": pulau hanya di monitor utama; taskbar
+  asli di monitor lain dibiarkan.
+
+Setiap pulau menampilkan semua aplikasi (sama dengan pengaturan Windows "tampilkan
+aplikasi di semua taskbar"). Monitor yang dicolok/dicabut ditangani otomatis.
 """
 from __future__ import annotations
 
@@ -27,54 +33,86 @@ class ShellManager(QObject):
         self.api = api
         self.pins = PinStore(layout.config / "pins.json" if layout else None, resolve_lnk).load()
         self.taskbar = NativeTaskbar(layout.state if layout else None, api)
-        self.window: IslandsWindow | None = None
+        self.windows: dict[object, IslandsWindow] = {}
         self._guard = QTimer(self, interval=1000)   # sembunyikan lagi kalau Explorer memunculkan
         self._guard.timeout.connect(self.taskbar.ensure_hidden)
-        QGuiApplication.instance().primaryScreenChanged.connect(lambda _s: self._restart())
+        self._rebuild_soon = QTimer(self, singleShot=True, interval=500)
+        self._rebuild_soon.timeout.connect(self._restart)
+        app = QGuiApplication.instance()
+        app.screenAdded.connect(lambda _s: self._screens_changed())
+        app.screenRemoved.connect(self._on_screen_removed)
+        app.primaryScreenChanged.connect(lambda _s: self._screens_changed())
 
     @property
     def active(self) -> bool:
-        return self.window is not None
+        return bool(self.windows)
 
-    def apply_config(self):
+    def target_screens(self) -> list:
+        app = QGuiApplication.instance()
+        if self.config["monitor_taskbar"] == "semua":
+            primary = app.primaryScreen()
+            return [primary] + [s for s in app.screens() if s is not primary]
+        return [app.primaryScreen()] if app.primaryScreen() is not None else []
+
+    def apply_config(self, force: bool = False):
         want = self.config["taskbar_aktif"]
-        if want and not self.active:
+        if want and (force or not self.active):
+            if self.active:
+                self.disable()
             self.enable()
         elif not want and self.active:
             self.disable()
 
     def enable(self):
-        screen = QGuiApplication.primaryScreen()
-        if screen is None:
+        screens = self.target_screens()
+        if not screens:
             return
+        self.taskbar.primary_only = self.config["monitor_taskbar"] != "semua"
         try:
             self.taskbar.take_over()
         except Exception:
             log.exception("menyembunyikan taskbar asli gagal; taskbar pengganti tidak dinyalakan")
             self.taskbar.release()
             return
-        self.window = IslandsWindow(screen, self.pins, self.api,
-                                    self.layout.state if self.layout else None)
-        self.window.emergency.connect(self.emergency)
-        self.window.explorer_restarted.connect(self._restart)
-        self.window.peek_toggled.connect(self.taskbar.peek)
-        self.window.start()
+        for i, screen in enumerate(screens):
+            self._add(screen, hotkey=(i == 0))
         self._guard.start()
+
+    def _add(self, screen, hotkey: bool):
+        w = IslandsWindow(screen, self.pins, self.api, self.layout.state if self.layout else None,
+                          hotkey=hotkey)
+        w.emergency.connect(self.emergency)
+        w.explorer_restarted.connect(self._rebuild_soon.start)
+        w.peek_toggled.connect(self.taskbar.peek)
+        w.start()
+        self.windows[screen] = w
+        log.info("pulau taskbar dibuat di monitor %s", screen.name())
 
     def disable(self):
         self._guard.stop()
-        if self.window is not None:
-            self.window.shutdown()
-            self.window.deleteLater()
-            self.window = None
+        for w in list(self.windows.values()):
+            w.shutdown()
+            w.deleteLater()
+        self.windows.clear()
         self.taskbar.release()
 
     def _restart(self):
-        """Explorer dimulai ulang atau monitor utama berganti: pasang ulang dari awal."""
+        """Explorer dimulai ulang atau susunan monitor berubah: pasang ulang dari awal."""
         if self.active:
             log.info("memasang ulang taskbar pengganti")
             self.disable()
             self.enable()
+
+    def _screens_changed(self):
+        if self.active:
+            self._rebuild_soon.start()
+
+    def _on_screen_removed(self, screen):
+        w = self.windows.pop(screen, None)
+        if w is not None:
+            w.shutdown()
+            w.deleteLater()
+        self._screens_changed()
 
     def emergency(self):
         self.config["taskbar_aktif"] = False

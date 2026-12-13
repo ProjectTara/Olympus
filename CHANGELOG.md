@@ -6,6 +6,9 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 ## [Belum dirilis]
 
 ### Ditambahkan (tahap 3B)
+- Pulau taskbar di semua monitor (bawaan) atau monitor utama saja (menu "Monitor taskbar");
+  taskbar asli di monitor lain ikut disembunyikan dan dipulihkan. Ikon pin memakai exe tujuan
+  (tanpa panah pintasan).
 - Taskbar tiga pulau (beta, mati secara bawaan): Mulai/Cari, aplikasi tersemat + terbuka dengan
   pratinjau DWM dan menu konteks, status + jam yang membuka panel Windows (Win+A / Win+N),
   tombol `^` untuk taskbar asli sementara. Memesan ruang bawah (AppBar).

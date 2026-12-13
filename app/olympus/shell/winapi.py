@@ -230,9 +230,11 @@ def set_native_taskbar_visible(visible: bool, primary_only: bool = True):
         _ShowWindow(h, SW_SHOW if visible else SW_HIDE)
 
 
-def native_taskbar_visible() -> bool:
+def native_taskbar_visible(primary_only: bool = True) -> bool:
+    """True kalau salah satu taskbar asli (utama saja, atau semua) sedang terlihat."""
     bars = native_taskbars()
-    return bool(bars) and bool(_IsWindowVisible(bars[0]))
+    bars = bars[:1] if primary_only else bars
+    return any(_IsWindowVisible(h) for h in bars)
 
 
 def get_autohide() -> bool:

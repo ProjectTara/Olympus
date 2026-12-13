@@ -34,6 +34,14 @@ def add_taskbar_setting(menu: QMenu, config, on_change: Callable[[str, object], 
     act.setCheckable(True)
     act.setChecked(config["taskbar_aktif"])
     act.toggled.connect(lambda on: on_change("taskbar_aktif", on))
+    sub = menu.addMenu("Monitor taskbar")
+    group = QActionGroup(sub)
+    for value, label in (("semua", "Semua monitor"), ("utama", "Monitor utama saja")):
+        a = sub.addAction(label)
+        a.setCheckable(True)
+        a.setChecked(config["monitor_taskbar"] == value)
+        a.triggered.connect(lambda _=False, v=value: on_change("monitor_taskbar", v))
+        group.addAction(a)
     return act
 
 

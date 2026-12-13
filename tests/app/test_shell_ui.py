@@ -31,8 +31,9 @@ class FakeApi:
 
     def set_native_taskbar_visible(self, v, primary_only=True):
         self.visible = v
+        self.last_primary_only = primary_only
 
-    def native_taskbar_visible(self):
+    def native_taskbar_visible(self, primary_only=True):
         return self.visible
 
     # jendela
@@ -237,6 +238,10 @@ def test_shell_manager_toggle_and_emergency(qapp_shell, tmp_path):
     cfg["taskbar_aktif"] = True
     m.apply_config()
     assert m.active and not api.visible and api.autohide
+    assert api.last_primary_only is False            # bawaan: semua monitor
+    cfg["monitor_taskbar"] = "utama"
+    m.apply_config(force=True)
+    assert m.active and api.last_primary_only is True
     notes = []
     m.notify.connect(notes.append)
     m.emergency()
@@ -255,3 +260,46 @@ def test_real_windows_api_roundtrip(tmp_path):
     tb.take_over()
     tb.release()
     assert winapi.get_autohide() == original
+
+
+MULTI_TASKBAR = """
+import json, sys
+sys.path[:0] = sys.argv[1:4]
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from test_shell_ui import FakeApi
+from olympus.config import Config
+from olympus.shell.manager import ShellManager
+cfg = Config(sys.argv[4]).load()
+cfg["taskbar_aktif"] = True
+m = ShellManager(cfg, None, FakeApi())
+m.apply_config()
+out = {"semua": sorted((s.name(), w.y() + w.height(), w.width(), w.hotkey) for s, w in m.windows.items())}
+cfg["monitor_taskbar"] = "utama"
+m.apply_config(force=True)
+out["utama"] = sorted((s.name(), w.width()) for s, w in m.windows.items())
+print(json.dumps(out), flush=True)
+import os
+os._exit(0)
+"""
+
+
+@pytest.mark.gui
+def test_islands_on_every_monitor(tmp_path):
+    import subprocess
+    from pathlib import Path
+    pytest.importorskip("PySide6")
+    root = Path(__file__).resolve().parents[2]
+    (tmp_path / "screens.json").write_text(json.dumps({"screens": [
+        {"name": "Laptop", "x": 0, "y": 0, "width": 1920, "height": 1080,
+         "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1},
+        {"name": "Monitor2", "x": 1920, "y": -200, "width": 2560, "height": 1440,
+         "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1}]}))
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen:configfile=screens.json"}
+    r = subprocess.run([sys.executable, "-c", MULTI_TASKBAR, str(root / "launcher"), str(root / "app"),
+                        str(root / "tests" / "app"), str(tmp_path / "s.json")],
+                       env=env, cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert out["semua"] == [["Laptop", 1080, 1920, True], ["Monitor2", 1240, 2560, False]]
+    assert out["utama"] == [["Laptop", 1920]]

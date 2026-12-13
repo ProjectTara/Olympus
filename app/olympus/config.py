@@ -27,6 +27,7 @@ DEFAULTS: dict = {
     "riwayat_clip": True,
     "taskbar_aktif": False,
     "sudah_lihat_petunjuk_taskbar": False,
+    "monitor_taskbar": "semua",
 }
 
 # Nilai yang diizinkan untuk pengaturan berbentuk pilihan.
@@ -35,6 +36,7 @@ CHOICES: dict[str, tuple] = {
     "jam_notch": ("selalu", "tanpa_media", "mati"),
     "monitor_notch": ("utama", "semua"),
     "buka_kartu": ("arahkan", "klik"),
+    "monitor_taskbar": ("utama", "semua"),
 }
 
 
