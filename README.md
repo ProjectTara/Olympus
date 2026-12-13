@@ -76,7 +76,7 @@ Mati secara bawaan. Nyalakan lewat klik kanan notch → **Ganti taskbar Windows 
   Arahkan kursor sebentar untuk pratinjau. Klik kanan: Sematkan / Lepas sematan / Buka jendela
   baru / Tutup. Klik tengah: jendela baru.
 - **Kanan:** `^` memunculkan taskbar asli monitor utama sementara (menimpa pulau, jendela
-  tidak bergeser) dan membuka ikon tersembunyinya (ikon tray Teams, VPN, antivirus hanya ada di sana, juga saat diklik dari
+  tidak bergeser) dan membuka ikon tersembunyinya tepat di atas tombol `^` (ikon tray Teams, VPN, antivirus hanya ada di sana, juga saat diklik dari
   monitor lain). Kembali sendiri 20 detik setelah kursor meninggalkan taskbar/panel ikon, atau
   klik `^` lagi. Kalau "selalu tampilkan semua ikon" aktif di Windows, panel tidak dibuka
   otomatis (Enter bisa membuka aplikasi lain);

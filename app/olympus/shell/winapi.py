@@ -333,6 +333,55 @@ def native_taskbar_revealed(min_px: int = 12) -> bool:
                              (m.left, m.top, m.right, m.bottom)) >= min_px
 
 
+OVERFLOW_CLASSES = ("TopLevelWindowForOverflowXamlIsland", "NotifyIconOverflowWindow")
+
+
+def overflow_window() -> int:
+    """Panel "ikon tersembunyi" milik Explorer (Windows 11, lalu Windows 10), kalau terbuka."""
+    if not IS_WINDOWS:
+        return 0
+    for cls in OVERFLOW_CLASSES:
+        h = _FindWindowW(cls, None)
+        if h and _IsWindowVisible(h):
+            return int(h)
+    return 0
+
+
+def window_rect(hwnd: int) -> tuple[int, int, int, int]:
+    if not IS_WINDOWS or not hwnd:
+        return (0, 0, 0, 0)
+    rc = wt.RECT()
+    _GetWindowRect(hwnd, ctypes.byref(rc))
+    return (rc.left, rc.top, rc.right, rc.bottom)
+
+
+def monitor_rect(hwnd: int) -> tuple[int, int, int, int]:
+    """Area kerja monitor tempat jendela berada (piksel fisik)."""
+    if not IS_WINDOWS or not hwnd:
+        return (0, 0, 0, 0)
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(MONITORINFO)
+    _GetMonitorInfoW(_MonitorFromWindow(hwnd, 2), ctypes.byref(info))
+    m = info.rcMonitor
+    return (m.left, m.top, m.right, m.bottom)
+
+
+def move_window(hwnd: int, x: int, y: int):
+    """Pindahkan tanpa mengubah ukuran, urutan, atau fokus."""
+    if IS_WINDOWS and hwnd:
+        _SetWindowPos(hwnd, None, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010)  # NOSIZE|NOZORDER|NOACTIVATE
+
+
+def place_above(anchor_x: int, anchor_top: int, size: tuple[int, int],
+                mon: tuple[int, int, int, int], gap: int = 8) -> tuple[int, int]:
+    """Posisi kiri-atas supaya kotak berukuran `size` berada di atas titik jangkar, di
+    tengah secara horizontal, dan tetap di dalam monitor."""
+    w, h = size
+    x = max(mon[0] + gap, min(anchor_x - w // 2, mon[2] - w - gap))
+    y = max(mon[1] + gap, anchor_top - h - gap)
+    return x, y
+
+
 def tray_has_overflow() -> bool:
     """False kalau pengguna memilih "selalu tampilkan semua ikon" (tidak ada tombol
     ikon tersembunyi; Enter setelah Win+B akan membuka ikon tray pertama)."""

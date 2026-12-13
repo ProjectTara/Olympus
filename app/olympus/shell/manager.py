@@ -29,6 +29,8 @@ PEEK_SECONDS = 20          # taskbar asli kembali tersembunyi setelah ini...
 PEEK_TICK_MS = 500         # ...dihitung hanya selama kursor TIDAK di taskbar/panel ikon
 OVERFLOW_DELAY_MS = 450    # jeda Win+B (fokus tray) lalu Enter (buka ikon tersembunyi)
 PEEK_GRACE_S = 1.5         # waktu taskbar autohide untuk naik sebelum dicek
+FLYOUT_POLL_MS = 50        # cari panel ikon tersembunyi setelah Enter...
+FLYOUT_TRIES = 30          # ...paling lama 1,5 detik
 
 
 class ShellManager(QObject):
@@ -50,6 +52,8 @@ class ShellManager(QObject):
         self.peeking = False
         self.peek_left = 0.0
         self._peek_started = 0.0
+        self._flyout_tries = 0
+        self._flyout_moved = 0
         self._peek_tick = QTimer(self, interval=PEEK_TICK_MS)
         self._peek_tick.timeout.connect(self._on_peek_tick)
         self._rebuild_soon = QTimer(self, singleShot=True, interval=500)
@@ -145,14 +149,50 @@ class ShellManager(QObject):
             return
         if not self.api.open_overflow_if_safe():
             log.info("panel ikon tersembunyi tidak dibuka otomatis (fokus/tombol tidak ada)")
+            return
+        self._flyout_tries = 0
+        self._flyout_moved = 0
+        QTimer.singleShot(FLYOUT_POLL_MS, self._place_flyout)
+
+    def _peek_anchor_window(self):
+        """Pulau monitor utama (panel ikon milik taskbar monitor utama)."""
+        return next((w for w in self.windows.values() if w.is_primary()),
+                    next(iter(self.windows.values()), None))
+
+    def _place_flyout(self):
+        """Pindahkan panel ikon tersembunyi (milik Explorer) ke atas tombol ^, bukan di pojok
+        kanan tempat tray asli. Kalau Explorer mengembalikannya, dicoba sekali lagi, lalu
+        dibiarkan (panel tetap bisa dipakai di posisi aslinya)."""
+        if not self.peeking:
+            return
+        h = self.api.overflow_window()
+        if not h:
+            self._flyout_tries += 1
+            if self._flyout_tries < FLYOUT_TRIES:
+                QTimer.singleShot(FLYOUT_POLL_MS, self._place_flyout)
+            return
+        w = self._peek_anchor_window()
+        if w is None:
+            return
+        x, top, island = w.caret_native()
+        l, t, r, b = self.api.window_rect(h)
+        target = self.api.place_above(x, top, (r - l, b - t), self.api.monitor_rect(island))
+        if (l, t) == target:
+            return
+        if self._flyout_moved >= 2:
+            log.info("panel ikon tersembunyi dikembalikan Explorer; dibiarkan di posisi aslinya")
+            return
+        self._flyout_moved += 1
+        self.api.move_window(h, *target)
+        QTimer.singleShot(250, self._place_flyout)     # cek: tetap di tempat?
 
     def _on_peek_tick(self):
         if self.api.cursor_over_shell():
             self.peek_left = PEEK_SECONDS      # sedang dipakai: hitung ulang dari awal
             return
         if (not self.taskbar.forced and time.monotonic() - self._peek_started > PEEK_GRACE_S
-                and not self.api.native_taskbar_revealed()):
-            self.set_peek(False)               # taskbar autohide sudah turun sendiri: selesai
+                and not self.api.native_taskbar_revealed() and not self.api.overflow_window()):
+            self.set_peek(False)   # taskbar autohide turun sendiri dan panel ikon tertutup: selesai
             return
         self.peek_left -= PEEK_TICK_MS / 1000
         if self.peek_left <= 0:

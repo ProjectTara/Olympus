@@ -27,7 +27,7 @@ from ..notch import avoid
 from ..notch.clock import format_clock
 from ..notch.paint import FG, FG_DIM, font, paint_icon
 from ..sysinfo import info
-from . import winapi
+from . import shellicon, winapi
 from .model import AppEntry, build_entries, click_action
 from .pins import PinStore
 
@@ -211,7 +211,13 @@ class IslandsWindow(QWidget):
         path = (entry.pin.target if entry.pin else "") or entry.exe or (entry.pin.path if entry.pin else "")
         if entry.key not in self._icons:
             pm = QPixmap()
-            if path:
+            if path.lower().endswith(".lnk"):
+                # Tujuan pintasan tidak terbaca (mis. File Explorer: tujuannya folder shell,
+                # bukan file). Ikon dari shell Windows tidak membawa panah pintasan.
+                img = shellicon.shell_image(path, ICON * 2)
+                if img is not None and not img.isNull():
+                    pm = QPixmap.fromImage(img)
+            if pm.isNull() and path:
                 pm = self._provider.icon(QFileInfo(path)).pixmap(QSize(ICON * 2, ICON * 2))
             if pm.isNull():
                 pm = letter_icon(entry.name)
@@ -321,6 +327,15 @@ class IslandsWindow(QWidget):
         if on != self.peeking:
             self.peeking = on
             self.update()
+
+    def caret_native(self) -> tuple[int, int, int]:
+        """(x tengah, y atas pulau, hwnd) tombol ^ dalam piksel fisik, untuk memindahkan
+        jendela milik Explorer (yang memakai koordinat fisik, bukan koordinat Qt)."""
+        caret, _status, _clock = self._status_rects()
+        hwnd = int(self.winId())
+        left, top, _r, _b = self.api.window_rect(hwnd)
+        dpr = self.devicePixelRatioF()
+        return (round(left + caret.center().x() * dpr), round(top + caret.top() * dpr), hwnd)
 
     def caret_point(self) -> QPoint:
         caret, _status, _clock = self._status_rects()

@@ -61,6 +61,31 @@ class FakeApi:
     over_shell = False
     overflow_ok = True
     revealed = True
+    flyout = 0
+    flyout_rect = (1700, 900, 1914, 1030)
+    sticky = True
+
+    def overflow_window(self):
+        return self.flyout
+
+    def window_rect(self, h):
+        if h and h == self.flyout:
+            return self.flyout_rect
+        return (0, 1010, 1920, 1080)          # jendela pulau
+
+    def monitor_rect(self, h):
+        return (0, 0, 1920, 1080)
+
+    def move_window(self, h, x, y):
+        self.calls.append(("move", h, x, y))
+        if self.sticky:
+            l, t, r, b = self.flyout_rect
+            self.flyout_rect = (x, y, x + r - l, y + b - t)
+
+    @staticmethod
+    def place_above(*a, **k):
+        from olympus.shell.winapi import place_above
+        return place_above(*a, **k)
 
     def native_taskbar_revealed(self):
         return self.revealed
@@ -296,6 +321,21 @@ def test_shell_manager_toggle_and_emergency(qapp_shell, tmp_path):
     w.peek_requested.emit()
     m._open_overflow()
     assert api.calls[-1] == ("overflow", True) and api.autohide is True
+    # panel ikon tersembunyi dipindah ke atas tombol ^ (piksel fisik)
+    api.flyout = 77
+    m._place_flyout()
+    x, top, _h = w.caret_native()
+    moves = [c for c in api.calls if c[0] == "move"]
+    assert moves == [("move", 77, x - 107, top - 130 - 8)]
+    m._place_flyout()                                  # sudah di tempat: tidak dipindah lagi
+    assert len([c for c in api.calls if c[0] == "move"]) == 1
+    api.sticky = False                                 # Explorer mengembalikan posisinya
+    api.flyout_rect = (1700, 900, 1914, 1030)
+    m._flyout_moved = 0
+    for _ in range(5):
+        m._place_flyout()
+    assert len([c for c in api.calls if c[0] == "move"]) == 3   # maksimal 2 percobaan
+    api.flyout, api.sticky = 0, True
     w.peek_requested.emit()                            # klik kedua: selesai
     assert not m.peeking
     # Win+B tidak menaikkan taskbar: cadangan matikan autohide, lalu coba sekali lagi
@@ -311,6 +351,10 @@ def test_shell_manager_toggle_and_emergency(qapp_shell, tmp_path):
     # taskbar autohide turun sendiri (fokus pindah): status ^ ikut selesai setelah masa tenggang
     w.peek_requested.emit()
     m._peek_started -= mgr.PEEK_GRACE_S + 1
+    api.flyout = 77                                    # panel ikon masih terbuka: tunggu
+    m._on_peek_tick()
+    assert m.peeking
+    api.flyout = 0
     m._on_peek_tick()
     assert not m.peeking and not w.peeking
     api.revealed = True

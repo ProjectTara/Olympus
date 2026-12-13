@@ -8,7 +8,6 @@ import sys
 import pytest
 
 from olympus.shell import apps
-from olympus.shell.model import Pin
 from olympus.shell.pins import PinStore
 
 
@@ -233,3 +232,12 @@ def test_start_panel_icons_load_lazily(qapp_start, tmp_path):
     assert panel.list.count() == 10 and not panel._pending
     panel.hide()
     panel.deleteLater()
+
+
+def test_place_above_stays_on_monitor():
+    from olympus.shell.winapi import place_above
+    mon = (0, 0, 1920, 1080)
+    assert place_above(1000, 1010, (214, 130), mon) == (893, 872)
+    assert place_above(1910, 1010, (214, 130), mon) == (1920 - 214 - 8, 872)   # tepi kanan
+    assert place_above(5, 100, (214, 130), mon) == (8, 8)                      # tepi kiri/atas
+    assert place_above(2500, 1010, (214, 130), (1920, 0, 3840, 1080)) == (2393, 872)

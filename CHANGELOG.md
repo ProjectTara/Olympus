@@ -5,6 +5,15 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (v0.5.5)
+- Panel ikon tersembunyi (milik Windows) dipindah ke atas tombol `^`, tidak lagi di pojok kanan.
+  Kalau Explorer mengembalikan posisinya, dicoba sekali lagi lalu dibiarkan.
+- Status `^` tidak berakhir selama panel ikon masih terbuka, walau taskbar autohide sudah turun.
+- Ikon pin tanpa tujuan file (mis. File Explorer) diambil dari shell Windows: tanpa panah
+  pintasan.
+- Diketahui: kotak fokus putih di ikon pertama panel tetap muncul (panel dibuka dengan
+  keyboard: Win+B lalu Enter). Menghilangkannya butuh UI Automation; ditunda.
+
 ### Diperbaiki (v0.5.4)
 - Tombol `^` tidak lagi membuat jendela dan pulau melompat 48 px: autohide tidak diubah,
   taskbar naik karena fokus Win+B dan menimpa pulau sebentar. Kalau taskbar tidak naik
