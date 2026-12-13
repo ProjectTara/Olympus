@@ -354,10 +354,11 @@ def test_one_notch_per_monitor(tmp_path):
         {"name": "Monitor2", "x": 1920, "y": -200, "width": 2560, "height": 1440,
          "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1},
     ]}))
-    env = {**os.environ, "QT_QPA_PLATFORM": f"offscreen:configfile={screens}"}
+    # Path relatif: argumen platform Qt dipisah dengan ':', jadi "C:\\..." di Windows rusak.
+    env = {**os.environ, "QT_QPA_PLATFORM": f"offscreen:configfile={screens.name}"}
     r = subprocess.run([sys.executable, "-c", MULTI, str(root / "launcher"), str(root / "app"),
                         str(tmp_path / "settings.json")], env=env, capture_output=True, text=True,
-                       timeout=60)
+                       timeout=60, cwd=tmp_path)
     assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out["utama"] == [["Laptop", (1920 - IDLE[0]) // 2, 0, IDLE[0]]]
