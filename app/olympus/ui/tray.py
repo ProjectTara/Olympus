@@ -1,4 +1,4 @@
-"""Ikon tray placeholder tahap 1: versi, Cek update, Buka log, Keluar.
+"""Ikon tray: pengaturan notch/taskbar, Perangkat ini (autostart, ekspor/impor), update, log.
 
 Kalau tray tidak tersedia (misalnya CI offscreen), jendela kecil dipakai sebagai gantinya.
 """
@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import logging
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Qt
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QLabel, QMenu, QSystemTrayIcon,
+from PySide6.QtWidgets import (QApplication, QFileDialog, QLabel, QMenu, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
-from .. import APP_NAME, VERSION, update_client
+from .. import APP_NAME, VERSION, autostart, transfer, update_client
 from . import dialogs
 from .menus import add_notch_settings, add_taskbar_setting
 from olympus_launcher import EXIT_RESTART
@@ -54,24 +55,7 @@ class TrayApp:
         self.bridge.prepared.connect(self._on_prepared)
 
         self.menu = QMenu()
-        title = QAction(f"{APP_NAME} {VERSION}", self.menu)
-        title.setEnabled(False)
-        self.menu.addAction(title)
-        self.menu.addSeparator()
-        if self.shell is not None:
-            self.act_taskbar = add_taskbar_setting(self.menu, self.config, self._on_setting)
-            self.shell.notify.connect(self._on_shell_notify)
-            self.menu.addSeparator()
-        if self.notches is not None:
-            add_notch_settings(self.menu, self.config, self._on_setting)
-            self.menu.addSeparator()
-            # Klik kanan notch membuka menu yang sama dengan ikon tray.
-            self.notches.menu_requested.connect(lambda pos: self.menu.popup(pos))
-        self.act_check = self.menu.addAction("Cek update")
-        self.act_check.triggered.connect(lambda: self.check(manual=True))
-        self.menu.addAction("Buka folder log").triggered.connect(self.open_logs)
-        self.menu.addSeparator()
-        self.menu.addAction("Keluar").triggered.connect(lambda: self.app.exit(0))
+        self.build_menu()
 
         self.tray = None
         self.window = None
@@ -99,6 +83,105 @@ class TrayApp:
             self.timer.setInterval(self.config["interval_cek_jam"] * 3600 * 1000)
             self.timer.timeout.connect(lambda: self.check(manual=False))
             self.timer.start()
+
+    def build_menu(self):
+        """Dibangun ulang setelah impor pengaturan supaya tanda centang ikut berubah."""
+        self.menu.clear()
+        title = QAction(f"{APP_NAME} {VERSION}", self.menu)
+        title.setEnabled(False)
+        self.menu.addAction(title)
+        self.menu.addSeparator()
+        if self.shell is not None:
+            self.act_taskbar = add_taskbar_setting(self.menu, self.config, self._on_setting)
+            if not getattr(self, "_shell_hooked", False):
+                self.shell.notify.connect(self._on_shell_notify)
+                self._shell_hooked = True
+            self.menu.addSeparator()
+        if self.notches is not None:
+            add_notch_settings(self.menu, self.config, self._on_setting)
+            self.menu.addSeparator()
+            if not getattr(self, "_notch_hooked", False):
+                # Klik kanan notch membuka menu yang sama dengan ikon tray.
+                self.notches.menu_requested.connect(lambda pos: self.menu.popup(pos))
+                self._notch_hooked = True
+        perangkat = self.menu.addMenu("Perangkat ini")
+        self.act_auto = perangkat.addAction("Jalankan saat masuk Windows")
+        self.act_auto.setCheckable(True)
+        self.act_auto.setChecked(autostart.is_enabled())
+        self.act_auto.toggled.connect(self.set_autostart)
+        perangkat.addSeparator()
+        perangkat.addAction("Ekspor pengaturan…").triggered.connect(self.export_settings)
+        perangkat.addAction("Impor pengaturan…").triggered.connect(self.import_settings)
+        self.act_check = self.menu.addAction("Cek update")
+        self.act_check.triggered.connect(lambda: self.check(manual=True))
+        self.act_check.setEnabled(not self.busy)
+        self.menu.addAction("Buka folder log").triggered.connect(self.open_logs)
+        self.menu.addSeparator()
+        self.menu.addAction("Keluar").triggered.connect(lambda: self.app.exit(0))
+
+    # ------------------------------------------------------------ perangkat
+    @property
+    def pins(self):
+        return self.shell.pins if self.shell is not None else None
+
+    def set_autostart(self, on: bool):
+        if not autostart.set_enabled(on, self.layout.home):
+            self.act_auto.blockSignals(True)
+            self.act_auto.setChecked(autostart.is_enabled())
+            self.act_auto.blockSignals(False)
+            self._message("Pengaturan Windows menolak perubahan ini (kebijakan kantor?).")
+
+    def export_settings(self):
+        default = str(Path.home() / "Desktop" / "Olympus-pengaturan.json")
+        path, _ = QFileDialog.getSaveFileName(None, "Ekspor pengaturan Olympus", default,
+                                              "Pengaturan Olympus (*.json)")
+        if not path:
+            return
+        try:
+            transfer.export_file(Path(path), self.config, self.pins, VERSION)
+        except OSError as e:
+            dialogs.info(None, f"Ekspor gagal: {e}")
+            return
+        self._message(f"Pengaturan disimpan ke {Path(path).name}. Buka file ini di perangkat lain "
+                      "lewat Perangkat ini > Impor pengaturan.")
+
+    def import_settings(self):
+        path, _ = QFileDialog.getOpenFileName(None, "Impor pengaturan Olympus", str(Path.home()),
+                                              "Pengaturan Olympus (*.json)")
+        if path:
+            self.import_from(Path(path))
+
+    def import_from(self, path: Path) -> transfer.ImportReport | None:
+        try:
+            rep = transfer.import_data(transfer.read_file(path), self.config, self.pins)
+        except transfer.TransferError as e:
+            dialogs.info(None, f"Impor gagal: {e}")
+            return None
+        self.config.save()
+        self.apply_all()
+        self._message("Diimpor: " + rep.summary())
+        return rep
+
+    def apply_all(self):
+        if self.notches is not None:
+            self.notches.apply_config()
+        if self.shell is not None:
+            self.shell.apply_config(force=True)
+        self.build_menu()
+
+    def show_welcome(self):
+        """Perangkat baru (belum ada settings.json): wizard sekali, lalu petunjuk biasa."""
+        from .wizard import WelcomeWizard
+        w = WelcomeWizard(self.config, self.pins, self.layout.home)
+        w.exec()
+        w.apply()
+        self.apply_all()
+        self.show_first_run_hint()
+
+    def _message(self, text: str):
+        if self.tray is not None:
+            self.tray.showMessage(APP_NAME, text, QSystemTrayIcon.Information, 8000)
+        log.info("%s", text)
 
     # ------------------------------------------------------------ notch
     def _on_setting(self, key, value):

@@ -51,8 +51,10 @@ class Config:
     def __init__(self, path: Path):
         self.path = Path(path)
         self.values = dict(DEFAULTS)
+        self.existed = False   # True kalau settings.json sudah ada saat dimuat (bukan pertama kali)
 
     def load(self) -> "Config":
+        self.existed = self.path.exists()
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:

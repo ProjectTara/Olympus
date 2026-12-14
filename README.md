@@ -3,22 +3,40 @@
 Notch (seperti MacBook) dan taskbar pengganti untuk Windows. Berjalan tanpa hak admin,
 di folder pengguna, dan diperbarui lewat Git ke tag rilis yang ditandatangani.
 
-> **Status: tahap 3A selesai.** Sudah ada boot, peluncur, update lewat Git, rollback, notch
-> dengan jam dan kartu media, notch besar bertab, Live Activity, dan mode Mengalah / Pesan ruang.
-> Tahap 3B (taskbar tiga pulau, beta) juga sudah ada; nyalakan dari menu.
+> **Status: v1.0.0 dirilis resmi.** Notch, taskbar tiga pulau (beta), dan update otomatis
+> ke tag rilis bertanda tangan dengan rollback.
+
+## Pasang
+
+Cara termudah, di perangkat mana pun (juga PC kantor tanpa admin): buka **PowerShell**, lalu
+
+```powershell
+irm https://github.com/ProjectTara/Olympus/releases/latest/download/pasang.ps1 | iex
+```
+
+Skrip itu mengunduh rilis resmi terbaru, mencocokkan SHA-256, memasang ke
+`%LOCALAPPDATA%\Olympus`, membuat shortcut Start Menu, dan menjalankan Olympus. Tidak ada exe
+yang dijalankan selain `pythonw.exe` resmi python.org, jadi SmartScreen/antivirus jarang
+menahannya. Perintah yang sama dipakai untuk memperbarui secara manual. Untuk menghapus: Start
+Menu > **Hapus Olympus**.
+
+Link tetap (selalu ke rilis resmi terbaru):
+
+- Installer: <https://github.com/ProjectTara/Olympus/releases/latest/download/Olympus-Setup.exe>
+- Portable: <https://github.com/ProjectTara/Olympus/releases/latest/download/Olympus-portable.zip>
+  (ekstrak, lalu jalankan `Olympus.cmd`)
+- Hash: <https://github.com/ProjectTara/Olympus/releases/latest/download/SHA256SUMS.txt>
+
+**Pindah perangkat.** Di perangkat lama: ikon Olympus di tray > **Perangkat ini > Ekspor
+pengaturan**. Di perangkat baru, wizard pertama kali punya tombol **Impor pengaturan dari
+perangkat lain**. Pin yang aplikasinya tidak ada di perangkat baru dilewati.
 
 ## Installer pratinjau
 
 Setiap push ke `main` membuat prerelease **pratinjau** di halaman
-[Releases](https://github.com/ProjectTara/Olympus/releases/tag/pratinjau):
-
-- `Olympus-Setup-v0.5.1-pratinjau.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
-- `Olympus-portable-v0.5.1-pratinjau.zip`: ekstrak ke mana saja, lalu jalankan `Olympus.cmd`.
-- `SHA256SUMS.txt`: hash untuk mencocokkan unduhan.
-
-Ini bukan rilis resmi. Exe belum ditandatangani, dan update dari GitHub ditolak sampai
-kunci rilis asli ditambahkan di tahap 4. Versi pratinjau perlu dipasang ulang setelah itu.
-Memasang pratinjau baru di atas yang lama aman: versi lama disimpan untuk rollback.
+[Releases](https://github.com/ProjectTara/Olympus/releases/tag/pratinjau) (installer, zip
+portable, `pasang.ps1`, `SHA256SUMS.txt`). Bukan rilis resmi, dan tidak pernah dipasang lewat
+update otomatis.
 
 ## Notch (tahap 2)
 

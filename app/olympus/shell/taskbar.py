@@ -34,6 +34,7 @@ class NativeTaskbar:
         self.active = False
         self.peeking = False
         self.forced = False
+        self.original: bool | None = None
 
     @property
     def _file(self) -> Path | None:
@@ -59,12 +60,19 @@ class NativeTaskbar:
         self.active = True
         self.peeking = False
         self.forced = False
+        self.original = original
         log.info("taskbar asli disembunyikan (autohide asli: %s)", original)
 
     def ensure_hidden(self):
         """Explorer kadang memunculkan taskbar lagi (mis. setelah tombol Win)."""
         if self.active and not self.peeking and self.api.native_taskbar_visible(self.primary_only):
             self.api.set_native_taskbar_visible(False, primary_only=self.primary_only)
+        if self.active and self._file and not self._file.exists():
+            # Dihapus proses lain (boot lama yang dibuka dua kali): tulis ulang supaya nilai
+            # autohide asli pengguna tetap bisa dipulihkan.
+            from olympus_launcher.state import atomic_write_text
+            atomic_write_text(self._file, json.dumps({"active": True,
+                                                      "autohide_original": self.original}))
 
     def peek(self, on: bool):
         """Tampilkan taskbar asli monitor utama sementara (tombol ^) untuk ikon tray aplikasi

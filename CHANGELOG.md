@@ -5,6 +5,23 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Ditambahkan
+- Pasang dengan satu perintah PowerShell (`pasang.ps1`): unduh rilis resmi terbaru, cocokkan
+  SHA-256, pasang ke folder pengguna tanpa admin dan tanpa exe, shortcut Start Menu, jalankan.
+  Perintah yang sama untuk update manual; Start Menu > Hapus Olympus untuk menghapus.
+- Link unduh tetap: `releases/latest/download/Olympus-Setup.exe`, `Olympus-portable.zip`,
+  `pasang.ps1`.
+- Ekspor/impor pengaturan (tray > Perangkat ini): pengaturan dan pin dalam satu file JSON; pin
+  yang aplikasinya tidak ada di perangkat baru dilewati.
+- Wizard pertama kali di perangkat baru: notch, taskbar, jalan saat masuk Windows, atau impor
+  pengaturan dari perangkat lain.
+- Tray > Perangkat ini > Jalankan saat masuk Windows (registry pengguna, tanpa admin).
+
+### Diperbaiki
+- Olympus yang dibuka dua kali (autostart + shortcut) menjalankan dua notch/taskbar, dan proses
+  kedua memulihkan taskbar asli milik proses pertama. Sekarang boot, peluncur, dan aplikasi
+  memakai mutex: proses kedua keluar tanpa menyentuh apa pun.
+
 ## [1.0.0] - 2026-12-14
 
 Rilis resmi pertama. Mulai versi ini Olympus memperbarui dirinya sendiri hanya ke tag rilis

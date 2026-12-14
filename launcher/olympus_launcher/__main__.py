@@ -18,7 +18,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import EXIT_RESTART, LAUNCHER_VERSION, net, update, watchdog
+from . import EXIT_RESTART, LAUNCHER_VERSION, instance, net, update, watchdog
 from .fetch import DEFAULT_REMOTE
 from .procs import module_command
 from .state import Layout
@@ -103,6 +103,11 @@ def main(argv=None) -> int:
 
 def _run_app(layout: Layout) -> int:
     """Jalankan aplikasi dengan interpreter yang sama, lalu pulihkan taskbar saat ia berhenti."""
+    if instance.running():
+        # Olympus lain sudah berjalan: jangan jalankan kedua kalinya, dan jangan sentuh
+        # taskbar (pemulihan di bawah akan merusak taskbar milik proses yang berjalan).
+        log.info("Olympus sudah berjalan; peluncur kedua berhenti")
+        return 0
     log.info("menjalankan aplikasi %s", os.environ.get("OLYMPUS_VERSION", "?"))
     try:
         rc = subprocess.call(module_command("olympus"), env=os.environ.copy())

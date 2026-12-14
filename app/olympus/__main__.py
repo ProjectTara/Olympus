@@ -5,6 +5,7 @@ import logging
 import os
 import sys
 
+from olympus_launcher import instance
 from olympus_launcher.state import Layout
 
 from . import APP_NAME, VERSION
@@ -17,6 +18,9 @@ def main() -> int:
     setup_logging(layout.logs)
     log = logging.getLogger("olympus")
     log.info("%s %s mulai (Python %s)", APP_NAME, VERSION, sys.version.split()[0])
+    if not instance.claim():
+        log.info("Olympus sudah berjalan; proses kedua keluar")
+        return 0
     config = Config(layout.config / "settings.json").load()
 
     from PySide6.QtCore import QTimer
@@ -36,9 +40,13 @@ def main() -> int:
     shell = ShellManager(config, layout)
     tray = TrayApp(app, layout, config, notches, shell)
     shell.apply_config()
-    QTimer.singleShot(1500, tray.show_first_run_hint)
+    smoke = bool(os.environ.get("OLYMPUS_SMOKE_TEST"))
+    if not config.existed and not smoke:
+        QTimer.singleShot(800, tray.show_welcome)      # perangkat baru: wizard pertama kali
+    else:
+        QTimer.singleShot(1500, tray.show_first_run_hint)
 
-    if os.environ.get("OLYMPUS_SMOKE_TEST"):
+    if smoke:
         # Dipakai CI: pastikan UI bisa dibuat, tandai sehat, lalu keluar.
         QTimer.singleShot(500, tray.mark_healthy)
         QTimer.singleShot(1000, lambda: app.exit(0))

@@ -105,16 +105,45 @@ jobs:
           if ((Count-Olympus) -ne 0) { Write-Host "proses Olympus tersisa setelah uninstall"; exit 1 }
           Write-Host "pasang, upgrade, dan uninstall OK"
 
-      - name: Zip portable dan SHA256SUMS
+      - name: Zip portable, nama tetap, pasang.ps1, dan SHA256SUMS
         run: |
           $suffix = if ($env:CHANNEL) { "-$env:CHANNEL" } else { "" }
           $zip = "dist\Olympus-portable-$env:VERSION$suffix.zip"
           Compress-Archive -Path build\Olympus -DestinationPath $zip
+          # Nama tanpa versi: link .../releases/latest/download/<nama> selalu ke rilis terbaru.
+          Copy-Item $zip dist\Olympus-portable.zip
+          Copy-Item (Get-ChildItem dist\Olympus-Setup-*.exe).FullName dist\Olympus-Setup.exe
+          Copy-Item packaging\pasang.ps1 dist\pasang.ps1
           Get-ChildItem dist -File | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
           } | Set-Content -Encoding ascii dist\SHA256SUMS.txt
           Get-Content dist\SHA256SUMS.txt
           Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Uji pasang.ps1 (Windows PowerShell 5.1, lewat iex) dan hapus
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:OLYMPUS_SUMBER = (Resolve-Path dist).Path
+          $app = Join-Path $env:LOCALAPPDATA "Olympus"
+          function Count-Olympus { @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($app) }).Count }
+          # Sama seperti pengguna: teks skrip dijalankan lewat iex (bukan file).
+          Get-Content dist\pasang.ps1 -Raw | Invoke-Expression
+          Start-Sleep 12
+          $n = Count-Olympus
+          Write-Host "proses Olympus berjalan: $n"
+          if ($n -lt 3) { Get-ChildItem -Recurse "$app\logs" | Get-Content -Tail 30; exit 1 }
+          if (-not (Test-Path "$app\pasang.ps1")) { Write-Host "pasang.ps1 tidak disalin"; exit 1 }
+          # Pasang ulang saat berjalan = jalur update manual: harus menutup Olympus dengan rapi.
+          Get-Content dist\pasang.ps1 -Raw | Invoke-Expression
+          Start-Sleep 10
+          if ((Count-Olympus) -lt 3) { Write-Host "Olympus tidak berjalan setelah pasang ulang"; exit 1 }
+          # Hapus lewat file (seperti shortcut "Hapus Olympus").
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$app\pasang.ps1" -Hapus
+          Start-Sleep 3
+          if ((Count-Olympus) -ne 0) { Write-Host "proses tersisa setelah hapus"; exit 1 }
+          if (Test-Path "$app\runtimes") { Write-Host "folder tidak terhapus"; exit 1 }
+          Write-Host "pasang.ps1: pasang, pasang ulang, dan hapus OK"
 
       - uses: actions/upload-artifact@v4
         with:

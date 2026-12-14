@@ -252,7 +252,8 @@ def release(tag: str, trial: bool) -> int:
     step("Cek GitHub Release")
     rel = github(f"releases/tags/{tag}")
     names = [a["name"] for a in rel.get("assets", [])]
-    need = [f"Olympus-Setup-{tag}.exe", f"Olympus-portable-{tag}.zip", "SHA256SUMS.txt"]
+    need = [f"Olympus-Setup-{tag}.exe", f"Olympus-portable-{tag}.zip", "Olympus-Setup.exe",
+            "Olympus-portable.zip", "pasang.ps1", "SHA256SUMS.txt"]
     missing = [n for n in need if n not in names]
     if missing:
         raise ReleaseError(f"aset belum lengkap: {', '.join(missing)}")
