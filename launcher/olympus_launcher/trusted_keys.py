@@ -5,7 +5,7 @@ yang sudah ditandatangani oleh salah satu kunci di daftar lama, jadi rantai
 kepercayaan tidak pernah putus.
 
 Isinya harus sama dengan `keys/allowed_signers` di akar repo; tes memeriksa ini.
-Selama daftar kosong, peluncur menolak semua update (tahap 1 belum punya kunci asli).
+Kunci rahasianya hanya ada di perangkat pemiliknya (lihat docs/RILIS.md).
 """
 from __future__ import annotations
 
@@ -14,8 +14,10 @@ from pathlib import Path
 from .sshsig import parse_allowed_signers
 
 # Format sama dengan baris allowed_signers: "<principal> ssh-ed25519 <base64>".
-# Rencana: satu kunci per perangkat ditambah satu kunci cadangan offline.
+# Sejak v1.0.0: satu kunci di laptop pemilik (passphrase). Kunci cadangan bisa ditambahkan
+# lewat rilis yang ditandatangani kunci ini.
 ALLOWED_SIGNERS = """
+olympus-rilis-laptop ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGtJiYiU9l4NXg8uW8LPzCidSykqJ2AJW4fJBUGL+vul
 """
 
 

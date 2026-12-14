@@ -1,3 +1,4 @@
 # Kunci publik yang boleh menandatangani rilis Olympus (format allowed_signers Git).
 # Harus sama dengan ALLOWED_SIGNERS di launcher/olympus_launcher/trusted_keys.py.
-# Masih kosong di tahap 1; kunci asli ditambahkan di tahap 4.
+# Sejak v1.0.0: kunci laptop pemilik. Kunci rahasia tidak pernah ada di repo.
+olympus-rilis-laptop ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGtJiYiU9l4NXg8uW8LPzCidSykqJ2AJW4fJBUGL+vul

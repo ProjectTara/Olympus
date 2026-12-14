@@ -5,6 +5,23 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+## [1.0.0] - 2026-12-14
+
+Rilis resmi pertama. Mulai versi ini Olympus memperbarui dirinya sendiri hanya ke tag rilis
+yang ditandatangani kunci pemilik (SSH Ed25519), dengan rollback otomatis kalau versi baru
+gagal berjalan.
+
+- Notch: kartu media, jam, notch besar bertab (Musik, Rak, Timer, Clip, Sistem), Live Activity,
+  per monitor, mode Mengalah / Pesan ruang / Selalu di atas.
+- Taskbar pengganti tiga pulau (beta, mati secara bawaan): Menu Mulai Olympus, pin yang
+  mengikuti taskbar Windows, pratinjau jendela, tombol `^` untuk ikon tray, semua monitor.
+- Update: tag bertanda tangan, manifest SHA-256, versi hanya naik, folder versi baru + ganti
+  atomik, rollback; sertifikat HTTPS dari Windows (jaringan kantor).
+- Instalasi per pengguna tanpa admin; runtime Python dengan hash paket terkunci.
+- Instalasi pratinjau v0.x tidak bisa update otomatis ke versi ini: pasang sekali lewat Setup.
+
+## Riwayat pratinjau (v0.1–v0.5.6, tidak dirilis resmi)
+
 ### Ditambahkan (tahap 4: rilis bertanda tangan)
 - `scripts/release.py`: rilis dari laptop dengan `git tag -s` (SSH Ed25519, passphrase).
   Memeriksa repo bersih, versi naik, CHANGELOG, kunci tepercaya, CI hijau, manifest, lalu
