@@ -5,6 +5,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+## [1.0.1] - 2026-12-15
+
 ### Ditambahkan
 - Pasang dengan satu perintah PowerShell (`pasang.ps1`): unduh rilis resmi terbaru, cocokkan
   SHA-256, pasang ke folder pengguna tanpa admin dan tanpa exe, shortcut Start Menu, jalankan.
