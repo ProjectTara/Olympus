@@ -19,7 +19,7 @@ jobs:
   pratinjau:
     uses: ./.github/workflows/build-installer.yml
     with:
-      version: v1.0.0      # versi rilis berikutnya; pratinjau tidak pernah dipasang lewat update
+      version: v1.0.1      # versi rilis berikutnya; pratinjau tidak pernah dipasang lewat update
       channel: pratinjau
       release_tag: pratinjau
       prerelease: true
