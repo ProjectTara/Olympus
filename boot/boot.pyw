@@ -27,21 +27,28 @@ from pathlib import Path
 BOOT_VERSION = 1
 EXIT_RESTART = 75
 _MUTEX = []
+_HANDLES = []
 
 
-def single_instance():
-    """Satu boot per sesi Windows (named mutex, dilepas otomatis saat proses berakhir)."""
-    if sys.platform != "win32" or _MUTEX:     # sudah dipegang proses ini (main dipanggil lagi)
+def single_instance(home):
+    """Satu boot per folder instalasi per sesi Windows (named mutex, dilepas otomatis saat
+    proses berakhir). Nama memuat hash folder supaya instalasi lain (dan tes) tidak saling kunci."""
+    if sys.platform != "win32":
+        return True
+    import hashlib
+    name = "Local\\Olympus-boot-" + hashlib.sha1(str(home).lower().encode("utf-8")).hexdigest()[:12]
+    if name in _MUTEX:                        # sudah dipegang proses ini (main dipanggil lagi)
         return True
     import ctypes
     from ctypes import wintypes as wt
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     create = ctypes.WINFUNCTYPE(wt.HANDLE, ctypes.c_void_p, wt.BOOL, wt.LPCWSTR,
                                 use_last_error=True)(("CreateMutexW", k))
-    h = create(None, False, "Local\\Olympus-boot")
+    h = create(None, False, name)
     if h and ctypes.get_last_error() == 183:   # ERROR_ALREADY_EXISTS
         return False
-    _MUTEX.append(h)
+    _MUTEX.append(name)
+    _HANDLES.append(h)
     return True
 MAX_ATTEMPTS = 2   # gagal sebanyak ini sebelum sehat = rollback
 MAX_LOOPS = 6      # batas restart beruntun dalam satu sesi boot
@@ -252,7 +259,7 @@ class Boot:
         return True
 
     def main(self):
-        if not single_instance():
+        if not single_instance(self.home):
             # Olympus sudah berjalan (mis. autostart lalu shortcut diklik). Keluar SEBELUM
             # restore_taskbar: memulihkan taskbar di sini akan merusak proses yang berjalan.
             self.log("boot kedua: Olympus sudah berjalan, keluar")
