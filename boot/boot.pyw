@@ -31,7 +31,7 @@ _MUTEX = []
 
 def single_instance():
     """Satu boot per sesi Windows (named mutex, dilepas otomatis saat proses berakhir)."""
-    if sys.platform != "win32":
+    if sys.platform != "win32" or _MUTEX:     # sudah dipegang proses ini (main dipanggil lagi)
         return True
     import ctypes
     from ctypes import wintypes as wt

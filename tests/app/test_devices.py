@@ -104,7 +104,12 @@ def test_single_instance():
     name = f"Local\\Olympus-tes-{os.getpid()}"
     assert not instance.running(name)
     assert instance.claim(name) and instance.running(name)
-    assert instance.claim(name) is False                  # kedua kalinya ditolak
+    assert instance.claim(name) is True                   # proses yang sama: tetap pemiliknya
+    import subprocess
+    code = ("import sys; sys.path.insert(0, %r); from olympus_launcher import instance; "
+            "sys.exit(0 if instance.claim(%r) is False else 1)") % (
+        str(__import__('pathlib').Path(__file__).resolve().parents[2] / 'launcher'), name)
+    assert subprocess.run([sys.executable, "-c", code]).returncode == 0   # proses lain ditolak
 
 
 @pytest.fixture(scope="module")

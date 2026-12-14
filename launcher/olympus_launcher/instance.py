@@ -10,6 +10,7 @@ import sys
 
 APP_MUTEX = "Local\\Olympus-aplikasi"
 _held: list = []
+_names: set = set()
 
 
 def _kernel32():
@@ -28,6 +29,8 @@ def claim(name: str = APP_MUTEX) -> bool:
     """True kalau proses ini yang pertama (mutex dipegang sampai proses berakhir)."""
     if sys.platform != "win32":
         return True
+    if name in _names:                            # proses ini sudah memegangnya
+        return True
     ctypes, create, _open, close = _kernel32()
     h = create(None, False, name)
     if h and ctypes.get_last_error() == 183:     # ERROR_ALREADY_EXISTS
@@ -35,6 +38,7 @@ def claim(name: str = APP_MUTEX) -> bool:
         return False
     if h:
         _held.append(h)
+        _names.add(name)
     return True
 
 
