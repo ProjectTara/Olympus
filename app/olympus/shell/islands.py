@@ -39,6 +39,7 @@ RESERVE = ISLAND_H + 2 * MARGIN    # ruang yang dipesan di bawah layar
 GAP = 12
 PAD = 9
 ICON = 32
+ICON_SRC = 96          # ukuran sumber ikon (tajam sampai skala 300%)
 SLOT = 46
 MIN_SLOT = 34
 LEFT_W = PAD * 2 + 40 + 6 + 40
@@ -73,16 +74,18 @@ def letter_icon(name: str) -> QPixmap:
     """Ikon cadangan: huruf pertama nama aplikasi di kotak berwarna."""
     palette = ["#4f6bff", "#22b38a", "#f0b429", "#ff4f8b", "#7a5cff", "#1a9fd6", "#ff8a5c"]
     color = QColor(palette[sum(map(ord, name or "?")) % len(palette)])
-    pm = QPixmap(ICON * 2, ICON * 2)
+    s = ICON_SRC
+    pm = QPixmap(s, s)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.TextAntialiasing)
     p.setPen(Qt.NoPen)
     p.setBrush(color)
-    p.drawRoundedRect(QRectF(0, 0, ICON * 2, ICON * 2), 16, 16)
+    p.drawRoundedRect(QRectF(0, 0, s, s), s * 0.24, s * 0.24)
     p.setPen(QColor("#ffffff"))
-    p.setFont(font(22, bold=True))
-    p.drawText(QRectF(0, 0, ICON * 2, ICON * 2), Qt.AlignCenter, (name or "?")[:1].upper())
+    p.setFont(font(33, bold=True))
+    p.drawText(QRectF(0, 0, s, s), Qt.AlignCenter, (name or "?")[:1].upper())
     p.end()
     return pm
 
@@ -207,18 +210,17 @@ class IslandsWindow(QWidget):
         self._relayout()
 
     def icon_for(self, entry: AppEntry) -> QPixmap:
-        # Ikon dari exe tujuan, bukan dari .lnk: ikon .lnk membawa panah pintasan.
+        """Ikon tajam: diambil besar (ICON_SRC px) dari shell Windows lalu diperkecil halus,
+        supaya tidak pecah di layar 125%/150%. Ikon dari exe tujuan, atau dari .lnk lewat
+        shell (keduanya tanpa panah pintasan)."""
         path = (entry.pin.target if entry.pin else "") or entry.exe or (entry.pin.path if entry.pin else "")
         if entry.key not in self._icons:
             pm = QPixmap()
-            if path.lower().endswith(".lnk"):
-                # Tujuan pintasan tidak terbaca (mis. File Explorer: tujuannya folder shell,
-                # bukan file). Ikon dari shell Windows tidak membawa panah pintasan.
-                img = shellicon.shell_image(path, ICON * 2)
-                if img is not None and not img.isNull():
-                    pm = QPixmap.fromImage(img)
+            img = shellicon.icon_image(path, ICON_SRC) if path else None
+            if img is not None:
+                pm = QPixmap.fromImage(img)
             if pm.isNull() and path:
-                pm = self._provider.icon(QFileInfo(path)).pixmap(QSize(ICON * 2, ICON * 2))
+                pm = self._provider.icon(QFileInfo(path)).pixmap(QSize(ICON_SRC, ICON_SRC))
             if pm.isNull():
                 pm = letter_icon(entry.name)
             self._icons[entry.key] = pm

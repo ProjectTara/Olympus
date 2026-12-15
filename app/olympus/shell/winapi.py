@@ -449,15 +449,77 @@ def lock_workstation():
         ctypes.windll.user32.LockWorkStation()
 
 
-def sign_out():
-    if IS_WINDOWS:
-        ctypes.windll.user32.ExitWindowsEx(0, 0)   # EWX_LOGOFF
+EWX_LOGOFF, EWX_SHUTDOWN, EWX_REBOOT, EWX_POWEROFF = 0x0, 0x1, 0x2, 0x8
+SHTDN_REASON_PLANNED_OTHER = 0x80000000   # SHTDN_REASON_FLAG_PLANNED | MAJOR_OTHER
 
 
-def power(action: str):
-    """action: "restart" atau "shutdown". Memakai shutdown.exe (hak pengguna biasa)."""
+def _exit_windows(flags: int) -> str | None:
+    """ExitWindowsEx setelah mengaktifkan hak SeShutdownPrivilege milik pengguna sendiri.
+    Kembali: None kalau berhasil, atau pesan galat."""
+    from ctypes import wintypes as wt
+
+    class LUID(ctypes.Structure):
+        _fields_ = [("LowPart", wt.DWORD), ("HighPart", wt.LONG)]
+
+    class TOKEN_PRIVILEGES(ctypes.Structure):
+        _fields_ = [("PrivilegeCount", wt.DWORD), ("Luid", LUID), ("Attributes", wt.DWORD)]
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    proto = lambda dll, name, res, *args: ctypes.WINFUNCTYPE(res, *args, use_last_error=True)((name, dll))
+    get_proc = proto(k32, "GetCurrentProcess", wt.HANDLE)
+    open_tok = proto(advapi, "OpenProcessToken", wt.BOOL, wt.HANDLE, wt.DWORD, ctypes.POINTER(wt.HANDLE))
+    lookup = proto(advapi, "LookupPrivilegeValueW", wt.BOOL, wt.LPCWSTR, wt.LPCWSTR, ctypes.POINTER(LUID))
+    adjust = proto(advapi, "AdjustTokenPrivileges", wt.BOOL, wt.HANDLE, wt.BOOL,
+                   ctypes.POINTER(TOKEN_PRIVILEGES), wt.DWORD, ctypes.c_void_p, ctypes.c_void_p)
+    close = proto(k32, "CloseHandle", wt.BOOL, wt.HANDLE)
+    exit_ex = proto(u32, "ExitWindowsEx", wt.BOOL, wt.UINT, wt.DWORD)
+    if flags != EWX_LOGOFF:
+        tok = wt.HANDLE()
+        if not open_tok(get_proc(), 0x0020 | 0x0008, ctypes.byref(tok)):   # ADJUST_PRIVILEGES|QUERY
+            return f"OpenProcessToken gagal ({ctypes.get_last_error()})"
+        try:
+            tp = TOKEN_PRIVILEGES(1, LUID(), 0x2)                          # SE_PRIVILEGE_ENABLED
+            if not lookup(None, "SeShutdownPrivilege", ctypes.byref(tp.Luid)):
+                return f"LookupPrivilegeValue gagal ({ctypes.get_last_error()})"
+            adjust(tok, False, ctypes.byref(tp), 0, None, None)
+            if ctypes.get_last_error() not in (0,):
+                return f"hak mematikan tidak diberikan ({ctypes.get_last_error()})"
+        finally:
+            close(tok)
+    if not exit_ex(flags, SHTDN_REASON_PLANNED_OTHER):
+        return f"ExitWindowsEx gagal ({ctypes.get_last_error()})"
+    return None
+
+
+def sign_out() -> str | None:
+    return power("signout")
+
+
+def power(action: str) -> str | None:
+    """action: "signout", "restart", atau "shutdown". Kembali: None kalau Windows menerima
+    perintahnya, atau pesan galat (supaya tombol Daya tidak pernah gagal diam-diam).
+
+    Mulai ulang/matikan memakai shutdown.exe (path lengkap, hak pengguna biasa); kalau
+    ditolak, dicoba lagi lewat ExitWindowsEx."""
     if not IS_WINDOWS:
-        return
+        return "hanya tersedia di Windows"
+    if action == "signout":
+        return _exit_windows(EWX_LOGOFF)
+    import os
     import subprocess
     flag = {"restart": "/r", "shutdown": "/s"}[action]
-    subprocess.Popen(["shutdown", flag, "/t", "0"], creationflags=0x08000000)
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "shutdown.exe")
+    first = None
+    try:
+        r = subprocess.run([exe, flag, "/t", "0"], creationflags=0x08000000,
+                           capture_output=True, text=True, timeout=15)
+        if r.returncode == 0:
+            return None
+        first = f"shutdown.exe {r.returncode}: {(r.stderr or r.stdout).strip()}"
+    except (OSError, subprocess.SubprocessError) as e:
+        first = f"shutdown.exe: {e}"
+    flags = (EWX_REBOOT if action == "restart" else EWX_SHUTDOWN | EWX_POWEROFF)
+    second = _exit_windows(flags)
+    return None if second is None else f"{first}; {second}"

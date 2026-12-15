@@ -134,6 +134,11 @@ jobs:
           Write-Host "proses Olympus berjalan: $n"
           if ($n -lt 3) { Get-ChildItem -Recurse "$app\logs" | Get-Content -Tail 30; exit 1 }
           if (-not (Test-Path "$app\pasang.ps1")) { Write-Host "pasang.ps1 tidak disalin"; exit 1 }
+          if (-not (Test-Path "$app\olympus.ico")) { Write-Host "olympus.ico tidak disalin"; exit 1 }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Olympus-pasang'
+          $reg = Get-ItemProperty $key
+          if ($reg.DisplayName -ne 'Olympus' -or -not $reg.UninstallString) { Write-Host "tidak terdaftar di Settings > Apps"; exit 1 }
+          Write-Host "Settings > Apps: $($reg.DisplayName) $($reg.DisplayVersion)"
           # Pasang ulang saat berjalan = jalur update manual: harus menutup Olympus dengan rapi.
           Get-Content dist\pasang.ps1 -Raw | Invoke-Expression
           Start-Sleep 10
@@ -143,6 +148,7 @@ jobs:
           Start-Sleep 3
           if ((Count-Olympus) -ne 0) { Write-Host "proses tersisa setelah hapus"; exit 1 }
           if (Test-Path "$app\runtimes") { Write-Host "folder tidak terhapus"; exit 1 }
+          if (Test-Path $key) { Write-Host "entri Settings > Apps tidak terhapus"; exit 1 }
           Write-Host "pasang.ps1: pasang, pasang ulang, dan hapus OK"
 
       - uses: actions/upload-artifact@v4

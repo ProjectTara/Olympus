@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (QFileIconProvider, QHBoxLayout, QLabel, QLineEdit
                                QSizePolicy, QVBoxLayout, QWidget)
 
 from . import apps, shellicon, winapi
-from ..ui import dialogs
 from .islands import letter_icon
 
 log = logging.getLogger("olympus.shell.start")
@@ -41,6 +40,10 @@ QPushButton { background: rgba(255,255,255,0.07); border: none; border-radius: 1
               padding: 7px 12px; }
 QPushButton:hover { background: rgba(255,255,255,0.14); }
 QLabel[kind="dim"] { color: #9a9db5; }
+QWidget#konfirmasi { background: rgba(255,90,110,0.12); border: 1px solid rgba(255,90,110,0.35);
+                     border-radius: 12px; }
+QPushButton#bahaya { background: #e5484d; color: white; font-weight: 600; }
+QPushButton#bahaya:hover { background: #f2555a; }
 QScrollBar:vertical { background: transparent; width: 8px; }
 QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 30px; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
@@ -110,7 +113,6 @@ class StartPanel(QWidget):
         self._provider = QFileIconProvider()
         self._opened_at = 0.0
         self._hidden_at = 0.0
-        self._modal = False
 
         self.search = QLineEdit()
         self.search.setPlaceholderText("Cari aplikasi…")
@@ -118,7 +120,7 @@ class StartPanel(QWidget):
         self.search.returnPressed.connect(self.launch_selected)
         self.list = QListWidget()
         self.list.setViewMode(QListView.IconMode)
-        self.list.setIconSize(QSize(34, 34))
+        self.list.setIconSize(QSize(36, 36))
         self.list.setGridSize(QSize(104, 88))
         self.list.setResizeMode(QListView.Adjust)
         self.list.setMovement(QListView.Static)
@@ -152,12 +154,34 @@ class StartPanel(QWidget):
                 b.clicked.connect(slot)
             bottom.addWidget(b)
 
+        # Konfirmasi Daya di dalam panel (bukan dialog terpisah yang bisa tertutup jendela
+        # lain atau hilang bersama panel). Tombol bawaan = Batal.
+        self.confirm_bar = QWidget()
+        self.confirm_bar.setObjectName("konfirmasi")
+        cb = QHBoxLayout(self.confirm_bar)
+        cb.setContentsMargins(12, 8, 8, 8)
+        self.confirm_text = QLabel("")
+        self.confirm_text.setWordWrap(True)
+        self.confirm_no = QPushButton("Batal")
+        self.confirm_yes = QPushButton("")
+        self.confirm_yes.setObjectName("bahaya")
+        for b in (self.confirm_no, self.confirm_yes):
+            b.setCursor(Qt.PointingHandCursor)
+        self.confirm_no.clicked.connect(self.cancel_confirm)
+        self.confirm_yes.clicked.connect(self._run_confirmed)
+        cb.addWidget(self.confirm_text, 1)
+        cb.addWidget(self.confirm_no)
+        cb.addWidget(self.confirm_yes)
+        self.confirm_bar.hide()
+        self._pending_action = None
+
         box = QVBoxLayout(self)
         box.setContentsMargins(18, 18, 18, 14)
         box.setSpacing(10)
         box.addWidget(self.search)
         box.addWidget(self.count)
         box.addWidget(self.list, 1)
+        box.addWidget(self.confirm_bar)
         box.addLayout(bottom)
         self.setFixedSize(*SIZE)
         catalog.changed.connect(self.refresh_list)
@@ -201,13 +225,15 @@ class StartPanel(QWidget):
     def changeEvent(self, e):
         # klik di luar panel: tutup (kecuali sesaat setelah dibuka)
         if e.type() == e.Type.ActivationChange and not self.isActiveWindow() and self.isVisible():
-            if time.monotonic() - self._opened_at > 0.3 and not self._modal:
+            if time.monotonic() - self._opened_at > 0.3:
                 self.hide()
                 self._hidden_at = time.monotonic()
         super().changeEvent(e)
 
     def keyPressEvent(self, e):
-        if e.key() == Qt.Key_Escape:
+        if e.key() == Qt.Key_Escape and self.confirm_bar.isVisible():
+            self.cancel_confirm()
+        elif e.key() == Qt.Key_Escape:
             self.hide()
         elif e.key() in (Qt.Key_Down, Qt.Key_Right, Qt.Key_Up, Qt.Key_Left) and self.list.count():
             self.list.setFocus()
@@ -224,10 +250,12 @@ class StartPanel(QWidget):
         if item.key in self._icons:
             return self._icons[item.key]
         icon = QIcon()
-        if item.launch.startswith("shell:AppsFolder"):
-            img = shellicon.shell_image(item.launch, 48)
-            if img is not None and not img.isNull():
-                icon = QIcon(QPixmap.fromImage(img))
+        # Ikon besar dari shell (aplikasi Store dan pintasan .lnk, tanpa panah pintasan),
+        # diperkecil halus oleh Qt: tajam di layar 125%/150%.
+        source = item.launch if item.launch.startswith("shell:AppsFolder") else item.icon
+        img = shellicon.icon_image(source, 96) if source else None
+        if img is not None:
+            icon = QIcon(QPixmap.fromImage(img))
         elif item.icon:
             target = QFileInfo(item.icon).symLinkTarget()
             icon = self._provider.icon(QFileInfo(target or item.icon))
@@ -259,9 +287,9 @@ class StartPanel(QWidget):
             w.setToolTip(it.name)
             self.list.addItem(w)
             self._rows[it.key] = w
-        if self.list.count():
-            self.list.setCurrentRow(0)
         q = self.search.text().strip()
+        # Sorotan hanya saat mencari (Enter membuka hasil teratas); daftar penuh tanpa sorotan.
+        self.list.setCurrentRow(0 if q and self.list.count() else -1)
         self.count.setText(f"{len(results)} hasil untuk “{q}”" if q
                            else f"Semua aplikasi ({len(results)})")
         if self._pending:
@@ -290,16 +318,47 @@ class StartPanel(QWidget):
         self.hide()
 
     def launch_selected(self):
+        if not self.search.text().strip() and self.list.currentItem() is None:
+            return                       # Enter di kotak kosong: jangan buka aplikasi acak
         self.launch_item(self.list.currentItem() or (self.list.item(0) if self.list.count() else None))
 
     # ------------------------------------------------------------ daya
-    def _confirm(self, text: str, yes: str) -> bool:
-        self._modal = True
+    def ask_inline(self, text: str, yes: str, action):
+        """Tampilkan konfirmasi di bawah daftar. `action()` mengembalikan None (berhasil)
+        atau pesan galat yang ditampilkan di panel."""
+        self._pending_action = action
+        self.confirm_text.setText(text)
+        self.confirm_text.setStyleSheet("")
+        self.confirm_yes.setText(yes)
+        self.confirm_yes.show()
+        self.confirm_no.setText("Batal")
+        self.confirm_bar.show()
+        self.confirm_no.setFocus()
+
+    def cancel_confirm(self):
+        self._pending_action = None
+        self.confirm_bar.hide()
+        self.search.setFocus()
+
+    def _run_confirmed(self):
+        action, self._pending_action = self._pending_action, None
+        if action is None:
+            return
         try:
-            return dialogs.ask(self, text, yes=yes, no="Batal")
-        finally:
-            self._modal = False
-            self.hide()
+            err = action()
+        except Exception as e:      # tombol Daya tidak boleh gagal diam-diam
+            log.exception("aksi daya gagal")
+            err = str(e)
+        if err:
+            log.warning("aksi daya ditolak: %s", err)
+            self.confirm_text.setText(f"Windows menolak perintah ini: {err}")
+            self.confirm_text.setStyleSheet("color: #ff9aa5;")
+            self.confirm_yes.hide()
+            self.confirm_no.setText("Tutup")
+            return
+        log.info("aksi daya diterima Windows")
+        self.confirm_bar.hide()
+        self.hide()
 
     def _settings(self):
         self.launcher(apps.AppItem("Pengaturan", "ms-settings:"))
@@ -310,16 +369,16 @@ class StartPanel(QWidget):
         self.api.lock_workstation()
 
     def _sign_out(self):
-        if self._confirm("Keluar dari akun Windows? Simpan pekerjaan Anda dulu.", "Ya, keluar akun"):
-            self.api.sign_out()
+        self.ask_inline("Keluar dari akun Windows? Simpan pekerjaan Anda dulu.", "Ya, keluar akun",
+                        self.api.sign_out)
 
     def _restart(self):
-        if self._confirm("Mulai ulang komputer sekarang? Simpan pekerjaan Anda dulu.", "Ya, mulai ulang"):
-            self.api.power("restart")
+        self.ask_inline("Mulai ulang komputer sekarang? Simpan pekerjaan Anda dulu.", "Ya, mulai ulang",
+                        lambda: self.api.power("restart"))
 
     def _shutdown(self):
-        if self._confirm("Matikan komputer sekarang? Simpan pekerjaan Anda dulu.", "Ya, matikan"):
-            self.api.power("shutdown")
+        self.ask_inline("Matikan komputer sekarang? Simpan pekerjaan Anda dulu.", "Ya, matikan",
+                        lambda: self.api.power("shutdown"))
 
     def paintEvent(self, _e):
         p = QPainter(self)

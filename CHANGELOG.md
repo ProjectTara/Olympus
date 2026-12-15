@@ -20,6 +20,20 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 - Tray > Perangkat ini > Jalankan saat masuk Windows (registry pengguna, tanpa admin).
 
 ### Diperbaiki
+- Menu Mulai > Daya > Matikan / Mulai ulang / Keluar akun tidak berjalan. Konfirmasi kini tampil
+  di dalam panel (bukan dialog terpisah), perintah memakai `shutdown.exe` dengan path lengkap lalu
+  `ExitWindowsEx` sebagai cadangan, dan kalau Windows menolak, alasannya ditampilkan di panel.
+- Ikon pecah/buram di pulau dan Menu Mulai: ikon kini diambil 96 px dari shell Windows lalu
+  diperkecil halus (tajam di layar 125%/150%). Ikon aplikasi Store dengan alfa lurus tidak lagi
+  berbintik, dan ikon gelap (mis. logo hitam) diberi pelat terang supaya terlihat di panel gelap.
+- Logo Olympus digambar vektor di setiap ukuran (tray, wizard, dialog) dan dipakai juga untuk
+  shortcut, Settings > Apps, dan installer (`olympus.ico`), menggantikan ikon Python.
+- Menu Mulai: alat admin (Event Viewer, Component Services, dll.) digabung jadi satu entri
+  **Alat Windows**; daftar penuh tidak lagi menyorot aplikasi pertama, dan Enter di kotak cari
+  kosong tidak membuka apa pun.
+- Pemasangan lewat `pasang.ps1` kini terdaftar di Settings > Apps (bisa dihapus dari sana).
+- Installer tidak lagi menawarkan shortcut Startup sendiri (diatur wizard/menu tray), dan
+  uninstall menghapus nilai "jalan saat masuk Windows".
 - Olympus yang dibuka dua kali (autostart + shortcut) menjalankan dua notch/taskbar, dan proses
   kedua memulihkan taskbar asli milik proses pertama. Sekarang boot, peluncur, dan aplikasi
   memakai mutex: proses kedua keluar tanpa menyentuh apa pun.

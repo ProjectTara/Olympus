@@ -241,3 +241,114 @@ def test_place_above_stays_on_monitor():
     assert place_above(1910, 1010, (214, 130), mon) == (1920 - 214 - 8, 872)   # tepi kanan
     assert place_above(5, 100, (214, 130), mon) == (8, 8)                      # tepi kiri/atas
     assert place_above(2500, 1010, (214, 130), (1920, 0, 3840, 1080)) == (2393, 872)
+
+
+@pytest.mark.gui
+def test_icon_alpha_and_dark_plate(qapp_start):
+    from PySide6.QtGui import QColor, QImage
+    from olympus.shell.shellicon import hbitmap_bytes_to_image, is_dark_glyph, with_plate
+    # alfa lurus: kanal warna > alfa -> bukan premultiplied (dulu jadi bintik-bintik terang)
+    straight = hbitmap_bytes_to_image(bytes([250, 250, 250, 40]) * 4, 2, 2)
+    assert straight.format() == QImage.Format_ARGB32
+    pre = hbitmap_bytes_to_image(bytes([30, 30, 30, 40]) * 4, 2, 2)
+    assert pre.format() == QImage.Format_ARGB32_Premultiplied
+    glyph = QImage(48, 48, QImage.Format_ARGB32)
+    glyph.fill(QColor(0, 0, 0, 0))
+    for x in range(14, 34):
+        for y in range(14, 34):
+            glyph.setPixelColor(x, y, QColor(10, 10, 10, 255))   # logo hitam di latar transparan
+    assert is_dark_glyph(glyph)
+    plated = with_plate(glyph)
+    assert plated.pixelColor(3, 24).lightness() > 200 and plated.pixelColor(24, 24).lightness() < 40
+    colorful = QImage(48, 48, QImage.Format_ARGB32)
+    colorful.fill(QColor(240, 90, 40, 255))
+    assert not is_dark_glyph(colorful)
+
+
+def test_windows_tools_grouped(tmp_path):
+    (tmp_path / "Administrative Tools").mkdir()
+    (tmp_path / "Administrative Tools" / "Event Viewer.lnk").write_text("")
+    (tmp_path / "Administrative Tools" / "Component Services.lnk").write_text("")
+    (tmp_path / "Brave.lnk").write_text("")
+    names = sorted(a.name for a in apps.scan_shortcuts([tmp_path]))
+    assert names == ["Alat Windows", "Brave"]
+
+
+@pytest.mark.gui
+def test_power_inline_confirmation(qapp_start, tmp_path):
+    from PySide6.QtCore import QPoint
+    from olympus.shell.startmenu import AppCatalog, StartPanel
+
+    class Api:
+        def __init__(self):
+            self.calls, self.answer = [], None
+
+        def power(self, action):
+            self.calls.append(action)
+            return self.answer
+
+        def sign_out(self):
+            self.calls.append("signout")
+            return self.answer
+
+    api = Api()
+    panel = StartPanel(AppCatalog(shortcut_dirs=[tmp_path], store_loader=lambda: []), api=api,
+                       launcher=lambda a: None)
+    panel.open_at(QPoint(100, 900), qapp_start.primaryScreen())
+    panel.power_menu.actions()[2].trigger()                     # Daya > Matikan
+    assert panel.confirm_bar.isVisible() and panel.confirm_yes.text() == "Ya, matikan"
+    assert api.calls == []                                     # belum ada yang dijalankan
+    panel.cancel_confirm()
+    assert not panel.confirm_bar.isVisible() and panel.isVisible()
+    api.answer = "shutdown.exe 5: Akses ditolak"                # Windows menolak: tampilkan
+    panel.power_menu.actions()[2].trigger()
+    panel.confirm_yes.click()
+    assert api.calls == ["shutdown"] and panel.isVisible()
+    assert "Akses ditolak" in panel.confirm_text.text() and panel.confirm_no.text() == "Tutup"
+    api.answer = None
+    panel.power_menu.actions()[0].trigger()                     # Keluar akun
+    panel.confirm_yes.click()
+    assert api.calls == ["shutdown", "signout"] and not panel.isVisible()
+    panel.deleteLater()
+
+
+@pytest.mark.gui
+def test_enter_on_empty_search_opens_nothing(qapp_start, tmp_path):
+    from PySide6.QtCore import QPoint
+    from olympus.shell.startmenu import AppCatalog, StartPanel
+    (tmp_path / "Brave.lnk").write_text("")
+    launched = []
+    panel = StartPanel(AppCatalog(shortcut_dirs=[tmp_path], store_loader=lambda: []), api=None,
+                       launcher=launched.append)
+    panel.open_at(QPoint(100, 900), qapp_start.primaryScreen())
+    assert panel.list.currentRow() == -1
+    panel.launch_selected()
+    assert launched == [] and panel.isVisible()
+    panel.search.setText("bra")
+    assert panel.list.currentRow() == 0
+    panel.launch_selected()
+    assert [a.name for a in launched] == ["Brave"]
+    panel.deleteLater()
+
+
+@pytest.mark.gui
+def test_logo_is_vector_at_every_size(qapp_start):
+    from olympus.ui.logo import SIZES, app_icon
+    icon = app_icon()
+    got = {s.width() for s in icon.availableSizes()}
+    assert set(SIZES) <= got
+
+
+@pytest.mark.gui
+def test_write_ico_has_all_sizes(qapp_start, tmp_path):
+    import struct
+    from olympus.ui.logo import write_ico
+    p = tmp_path / "olympus.ico"
+    write_ico(p)
+    data = p.read_bytes()
+    reserved, kind, count = struct.unpack("<HHH", data[:6])
+    assert (reserved, kind, count) == (0, 1, 8)
+    dims = [data[6 + 16 * i] or 256 for i in range(count)]
+    assert dims == [16, 20, 24, 32, 40, 48, 64, 256]
+    first_offset = struct.unpack("<I", data[6 + 12:6 + 16])[0]
+    assert data[first_offset:first_offset + 8] == b"\x89PNG\r\n\x1a\n"

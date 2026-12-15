@@ -91,6 +91,31 @@ function Pulihkan-Taskbar {
     }
 }
 
+$UninstKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Olympus-pasang'
+
+function Daftar-Aplikasi($versi) {
+    # Muncul di Settings > Apps (dan Control Panel) seperti aplikasi biasa, per pengguna.
+    try {
+        New-Item -Path $UninstKey -Force | Out-Null
+        $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $ukuran = [int]((Get-ChildItem -LiteralPath $App -Recurse -File -ErrorAction SilentlyContinue |
+            Measure-Object -Property Length -Sum).Sum / 1KB)
+        $nilai = @{
+            DisplayName = 'Olympus'; DisplayVersion = $versi; Publisher = 'ProjectTara'
+            InstallLocation = $App; DisplayIcon = (Join-Path $App 'olympus.ico')
+            UninstallString = "`"$ps`" -NoProfile -ExecutionPolicy Bypass -File `"$App\pasang.ps1`" -Hapus"
+            URLInfoAbout = 'https://github.com/ProjectTara/Olympus'
+        }
+        foreach ($k in $nilai.Keys) { Set-ItemProperty -Path $UninstKey -Name $k -Value $nilai[$k] }
+        foreach ($k in @('NoModify', 'NoRepair')) {
+            New-ItemProperty -Path $UninstKey -Name $k -Value 1 -PropertyType DWord -Force | Out-Null }
+        New-ItemProperty -Path $UninstKey -Name 'EstimatedSize' -Value $ukuran -PropertyType DWord -Force | Out-Null
+        Info "terdaftar di Settings > Apps"
+    } catch {
+        Info "tidak bisa didaftarkan di Settings > Apps (kebijakan kantor?): $($_.Exception.Message)"
+    }
+}
+
 function Shortcut($lnk, $target, $argumen, $ikon) {
     try {
         $sh = New-Object -ComObject WScript.Shell
@@ -119,6 +144,7 @@ if ($Hapus) {
     $paksa = Hentikan-Olympus
     if ($paksa) { Pulihkan-Taskbar }
     Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Olympus' -ErrorAction SilentlyContinue
+    Remove-Item -Path $UninstKey -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($l in @("$Programs\Olympus.lnk", "$Programs\Hapus Olympus.lnk", "$Startup\Olympus.lnk", "$Desktop\Olympus.lnk")) {
         Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue
     }
@@ -164,7 +190,7 @@ try {
     if (-not (Test-Path $dv)) {
         Copy-Item -LiteralPath (Join-Path $src "versions\$versi") -Destination (Join-Path $App 'versions') -Recurse
     }
-    foreach ($f in @('boot.pyw', 'Olympus.cmd')) {
+    foreach ($f in @('boot.pyw', 'Olympus.cmd', 'olympus.ico')) {
         Copy-Item -LiteralPath (Join-Path $src $f) -Destination $App -Force
     }
     Copy-Item -LiteralPath $skrip -Destination $App -Force
@@ -178,11 +204,14 @@ try {
     Langkah "Shortcut"
     $py = Join-Path $App 'runtimes\base\pythonw.exe'
     $boot = Join-Path $App 'boot.pyw'
-    if (Shortcut "$Programs\Olympus.lnk" $py "`"$boot`"" $null) { Info "Start Menu: Olympus" }
+    $ico = Join-Path $App 'olympus.ico'
+    if (Shortcut "$Programs\Olympus.lnk" $py "`"$boot`"" "$ico,0") { Info "Start Menu: Olympus" }
     if (-not (Test-Path (Join-Path $App 'unins000.exe'))) {
+        # Dipasang lewat skrip ini (bukan Setup): daftarkan sendiri supaya bisa dihapus dari Settings.
         $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$App\pasang.ps1`" -Hapus"
-        if (Shortcut "$Programs\Hapus Olympus.lnk" $ps $arg $null) { Info "Start Menu: Hapus Olympus" }
+        if (Shortcut "$Programs\Hapus Olympus.lnk" $ps $arg "$ico,0") { Info "Start Menu: Hapus Olympus" }
+        Daftar-Aplikasi $versi
     }
 
     Langkah "Menjalankan Olympus"

@@ -50,8 +50,16 @@ def skip_name(name: str) -> bool:
     return any(w in low for w in SKIP_WORDS)
 
 
+# Alat admin (Component Services, Event Viewer, ...) digabung jadi satu entri, seperti
+# folder "Windows Tools" di Start Windows 11, supaya daftar tidak penuh alat teknis.
+TOOLS_DIRS = {"administrative tools", "windows tools", "alat windows", "alat administratif"}
+WINDOWS_TOOLS = AppItem("Alat Windows", "shell:::{D20EA4E1-3957-11d2-A40B-0C5020524153}",
+                        "shell:::{D20EA4E1-3957-11d2-A40B-0C5020524153}")
+
+
 def scan_shortcuts(dirs: list[Path]) -> list[AppItem]:
     items: dict[str, AppItem] = {}
+    tools = False
     for d in dirs:
         if not d.is_dir():
             continue
@@ -59,7 +67,12 @@ def scan_shortcuts(dirs: list[Path]) -> list[AppItem]:
             name = lnk.stem
             if skip_name(name):
                 continue
+            if any(part.casefold() in TOOLS_DIRS for part in lnk.relative_to(d).parts[:-1]):
+                tools = True
+                continue
             items.setdefault(name.casefold(), AppItem(name, str(lnk), str(lnk)))
+    if tools:
+        items.setdefault(WINDOWS_TOOLS.name.casefold(), WINDOWS_TOOLS)
     return list(items.values())
 
 
@@ -125,7 +138,7 @@ def search(items: list[AppItem], query: str, limit: int = 60) -> list[AppItem]:
 def launch(item: AppItem):
     if sys.platform != "win32":
         return
-    if item.launch.startswith("shell:AppsFolder"):
+    if item.launch.startswith("shell:"):      # aplikasi Store, Alat Windows, folder shell
         subprocess.Popen(["explorer.exe", item.launch], creationflags=_NO_WINDOW)
     else:
         os.startfile(item.launch)  # noqa: S606 (pintasan dari Start Menu pengguna)

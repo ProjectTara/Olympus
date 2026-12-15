@@ -68,10 +68,66 @@ def _load():
 
 
 def hbitmap_bytes_to_image(data: bytes, w: int, h: int) -> QImage:
-    """BGRA 32-bit (atas ke bawah) -> QImage. Bitmap tanpa alfa (semua 0) dianggap buram."""
-    has_alpha = any(data[3::4])
-    fmt = QImage.Format_ARGB32_Premultiplied if has_alpha else QImage.Format_RGB32
+    """BGRA 32-bit (atas ke bawah) -> QImage.
+
+    Windows mengembalikan alfa premultiplied untuk sebagian besar ikon, tetapi ikon PNG
+    tertentu (mis. sebagian aplikasi Store) memakai alfa lurus. Kalau ada kanal warna yang
+    lebih besar dari alfanya, data itu pasti bukan premultiplied; membacanya sebagai
+    premultiplied menghasilkan bintik-bintik terang. Tanpa alfa sama sekali = buram."""
+    alpha = data[3::4]
+    if not any(alpha):
+        fmt = QImage.Format_RGB32
+    elif any(max(b, g, r) > a for b, g, r, a in zip(data[0::4], data[1::4], data[2::4], alpha)):
+        fmt = QImage.Format_ARGB32
+    else:
+        fmt = QImage.Format_ARGB32_Premultiplied
     return QImage(data, w, h, w * 4, fmt).copy()
+
+
+def is_dark_glyph(img: QImage) -> bool:
+    """Ikon gelap di atas latar transparan (mis. logo hitam aplikasi Store) hampir tidak
+    terlihat di panel gelap Olympus."""
+    im = img.convertToFormat(QImage.Format_ARGB32)
+    data = bytes(im.constBits())[: im.width() * im.height() * 4]
+    lum_sum, n, transparent = 0, 0, 0
+    for i in range(0, len(data), 4):
+        a = data[i + 3]
+        if a < 32:
+            transparent += 1
+            continue
+        if a >= 96:
+            b, g, r = data[i], data[i + 1], data[i + 2]
+            lum_sum += 0.299 * r + 0.587 * g + 0.114 * b
+            n += 1
+    total = len(data) // 4 or 1
+    return n > 0 and lum_sum / n < 60 and transparent / total > 0.25
+
+
+def with_plate(img: QImage) -> QImage:
+    """Taruh ikon di atas pelat terang membulat (seperti ubin Start Windows)."""
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QColor, QPainter
+    w, h = img.width(), img.height()
+    out = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
+    out.fill(Qt.transparent)
+    p = QPainter(out)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(236, 238, 248))
+    p.drawRoundedRect(QRectF(0, 0, w, h), w * 0.22, h * 0.22)
+    m = round(w * 0.14)
+    p.drawImage(QRectF(m, m, w - 2 * m, h - 2 * m), img)
+    p.end()
+    return out
+
+
+def icon_image(parsing_name: str, size: int = 96) -> QImage | None:
+    """Ikon tajam (ukuran besar, untuk layar HiDPI) dari shell, dengan pelat bila gelap."""
+    img = shell_image(parsing_name, size)
+    if img is None or img.isNull():
+        return None
+    return with_plate(img) if is_dark_glyph(img) else img
 
 
 def shell_image(parsing_name: str, size: int = 48) -> QImage | None:

@@ -8,13 +8,14 @@ import logging
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Qt
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QDesktopServices, QIcon
 from PySide6.QtWidgets import (QApplication, QFileDialog, QLabel, QMenu, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
 from .. import APP_NAME, VERSION, autostart, transfer, update_client
 from . import dialogs
+from .logo import app_icon
 from .menus import add_notch_settings, add_taskbar_setting
 from olympus_launcher import EXIT_RESTART
 from olympus_launcher.state import Layout
@@ -26,17 +27,7 @@ FIRST_CHECK_MS = 60_000
 
 
 def make_icon() -> QIcon:
-    pm = QPixmap(64, 64)
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setBrush(QColor("#4f6bff"))
-    p.setPen(Qt.NoPen)
-    p.drawRoundedRect(4, 4, 56, 56, 16, 16)
-    p.setBrush(QColor("#ffffff"))
-    p.drawEllipse(22, 22, 20, 20)
-    p.end()
-    return QIcon(pm)
+    return app_icon()
 
 
 class _Bridge(QObject):
@@ -60,6 +51,7 @@ class TrayApp:
         self.tray = None
         self.window = None
         if QSystemTrayIcon.isSystemTrayAvailable():
+            self.app.setWindowIcon(make_icon())   # juga ikon wizard dan dialog
             self.tray = QSystemTrayIcon(make_icon())
             self.tray.setToolTip(f"{APP_NAME} {VERSION}")
             self.tray.setContextMenu(self.menu)

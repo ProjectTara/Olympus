@@ -37,7 +37,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName=Olympus
-UninstallDisplayIcon={app}\runtimes\base\pythonw.exe
+UninstallDisplayIcon={app}\olympus.ico
+SetupIconFile=..\build\Olympus\olympus.ico
 ; Olympus ditutup oleh [Code] di bawah (quit-request lalu paksa), bukan Restart Manager.
 CloseApplications=no
 
@@ -45,7 +46,6 @@ CloseApplications=no
 WelcomeLabel2=Ini akan memasang Olympus {#AppVersion}{#Label} ke folder pengguna Anda.%n%nTidak butuh hak admin. Notch dan taskbar pengganti (beta) bisa diatur dari ikon tray.
 
 [Tasks]
-Name: "startup"; Description: "Jalankan Olympus saat masuk Windows"; Flags: unchecked
 Name: "desktopicon"; Description: "Buat ikon di desktop"; Flags: unchecked
 
 [InstallDelete]
@@ -59,10 +59,14 @@ Source: "..\build\Olympus\*"; DestDir: "{app}"; Excludes: "state\current,state\p
 Source: "..\build\Olympus\state\current"; DestDir: "{app}\state"; Flags: onlyifdoesntexist
 Source: "..\build\Olympus\state\pending"; DestDir: "{app}\state"; Flags: ignoreversion
 
+[Registry]
+; Hapus "jalan saat masuk Windows" (diatur aplikasi) saat uninstall; tidak membuat apa pun saat pasang.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Olympus"; Flags: uninsdeletevalue
+
 [Icons]
-Name: "{userprograms}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"
-Name: "{userdesktop}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"; Tasks: desktopicon
-Name: "{userstartup}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"; Tasks: startup
+; Jalan saat masuk Windows diatur wizard pertama kali / menu tray (registry pengguna).
+Name: "{userprograms}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\olympus.ico"
+Name: "{userdesktop}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\olympus.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"; Description: "Jalankan Olympus sekarang"; Flags: postinstall nowait skipifsilent

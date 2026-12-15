@@ -101,6 +101,7 @@ def build(version: str) -> Path:
     export_version(BUILD / "versions" / version)
     shutil.copy2(ROOT / "boot" / "boot.pyw", BUILD / "boot.pyw")
     (BUILD / "Olympus.cmd").write_text(LAUNCH_CMD, newline="\r\n")
+    write_logo(BUILD / "olympus.ico")
     (BUILD / "state").mkdir()
     (BUILD / "state" / "current").write_text(version + "\n")
     # Installer menulis "pending" (selalu) dan "current" (hanya instalasi pertama).
@@ -131,6 +132,18 @@ def smoke(build_dir: Path, version: str):
         if rc != 0 or health != {"version": version, "attempts": 0, "healthy": True}:
             raise SystemExit(f"uji asap gagal: kode {rc}, health {health}")
         log("uji asap lulus")
+
+
+def write_logo(path: Path):
+    """Logo vektor Olympus sebagai .ico (shortcut, Settings > Apps, installer)."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    sys.path.insert(0, str(ROOT / "app"))
+    from PySide6.QtGui import QGuiApplication
+    from olympus.ui.logo import write_ico
+    app = QGuiApplication.instance() or QGuiApplication([])
+    write_ico(path)
+    del app
+    log(f"logo: {path.name} ({path.stat().st_size} byte)")
 
 
 def main():
