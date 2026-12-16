@@ -174,7 +174,7 @@ try {
     Expand-Archive -LiteralPath $zip -DestinationPath $x -Force
     $src = Join-Path $x 'Olympus'
     $versi = (Get-Content -LiteralPath (Join-Path $src 'state\current') -Raw).Trim()
-    if ($versi -notmatch '^v\d+\.\d+\.\d+$') { throw "paket tidak berisi versi yang sah: $versi" }
+    if ($versi -notmatch '^v\d+\.\d+\.\d+(-pratinjau\.\d+)?$') { throw "paket tidak berisi versi yang sah: $versi" }
     Info "versi $versi"
 
     Langkah "Memasang ke $App"
