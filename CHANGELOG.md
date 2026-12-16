@@ -32,7 +32,7 @@ Calon v1.1.0. Diuji dulu sebagai build pratinjau `v1.1.0-pratinjau.N`.
 - `scripts/release.py` hanya menandatangani commit yang build pratinjaunya sudah diuji tangan
   (versi di tray laptop uji harus cocok) dan daftar cek `docs/UJI-PRATINJAU.md` lolos.
 - Taskbar Olympus (tray, atau klik kanan pulau kanan): ukuran Kecil/Sedang/Besar (ruang bawah
-  60/70/80 px), posisi ikon tengah atau kiri, sembunyikan otomatis (muncul saat kursor di tepi
+  54/64/74 px; celah ke jendela maksimal hanya 2 px), posisi ikon tengah atau kiri, sembunyikan otomatis (muncul saat kursor di tepi
   bawah), jam pakai detik. Berlaku langsung tanpa restart.
 - Ganti ikon: klik kanan ikon > Ganti ikon… (file .png/.ico/.exe/.dll atau ikon bawaan Windows),
   Kembalikan ikon asli. Hanya tampilan di Olympus; aplikasi yang dibuka tetap sama. Ikon

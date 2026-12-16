@@ -38,7 +38,8 @@ from .pins import PinStore
 
 log = logging.getLogger("olympus.shell.islands")
 
-MARGIN = 8
+MARGIN = 8             # jarak pulau ke tepi bawah layar
+TOP_GAP = 2            # jarak pulau ke jendela maksimal di atasnya (dulu 8: wallpaper terlihat)
 GAP = 12
 PAD = 9
 ICON_SRC = 96          # ukuran sumber ikon (tajam sampai skala 300%)
@@ -60,7 +61,7 @@ class Metrics:
 
     @property
     def reserve(self) -> int:     # ruang yang dipesan di bawah layar
-        return self.h + 2 * MARGIN
+        return self.h + MARGIN + TOP_GAP
 
     @property
     def left_w(self) -> int:

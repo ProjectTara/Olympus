@@ -546,7 +546,8 @@ def test_layout_sizes_and_left_alignment():
         lay = compute_layout(1920, 6, 220, m)
         assert lay.left.height() == m.h and lay.slots[0].width() == m.slot
         assert lay.left.bottom() + 1 + MARGIN == m.reserve
-    assert [SIZES[n].reserve for n in ("kecil", "sedang", "besar")] == [60, 70, 80]
+    assert [SIZES[n].reserve for n in ("kecil", "sedang", "besar")] == [54, 64, 74]
+    assert all(compute_layout(1920, 6, 220, m).left.y() == 2 for m in SIZES.values())   # tanpa celah
     mid = compute_layout(1920, 6, 220)
     left = compute_layout(1920, 6, 220, align="kiri")
     assert mid.left.x() > 400                                 # tengah
@@ -562,10 +563,10 @@ def test_set_look_size_seconds_and_autohide(islands):
     w, api, app = islands
     geo = w.screen_.geometry()
     w.set_look("besar", "kiri", False, True)
-    assert w.height() == 80 and w.y() + w.height() == geo.y() + geo.height()
+    assert w.height() == 74 and w.y() + w.height() == geo.y() + geo.height()
     assert w._clock.interval() == 1000 and w._clock_width() > 50
     w.set_look("kecil", "tengah", True, False)
-    assert w.height() == 60 and not w.hidden
+    assert w.height() == 54 and not w.hidden
     far = QPoint(geo.center().x(), geo.top() + 100)
     now = time.monotonic()
     w._autohide_tick(now + 0.1, far)
@@ -581,12 +582,12 @@ def test_set_look_size_seconds_and_autohide(islands):
     end = time.monotonic() + 2
     while w._hidden_k > 0 and time.monotonic() < end:
         app.processEvents()
-    assert w._hidden_k == 0 and w.y() == geo.y() + geo.height() - 60
+    assert w._hidden_k == 0 and w.y() == geo.y() + geo.height() - 54
     w._autohide_tick(now + 10, far)
     assert w._hidden_k == 0                                    # hold: tetap tampil
     w.hold = lambda: False
     w.set_look("sedang", "tengah", False, False)
-    assert w.height() == 70 and not w._ah_timer.isActive()
+    assert w.height() == 64 and not w._ah_timer.isActive()
 
 
 @pytest.mark.gui
