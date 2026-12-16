@@ -129,3 +129,9 @@ def test_preview_build_must_match_commit_and_version():
         release.preview_build(dict(rel, name="Olympus v1.1.0 (pratinjau)"), sha, "v1.1.0")
     with pytest.raises(release.ReleaseError, match="tidak ditemukan"):
         release.preview_build({}, sha, "v1.1.0")
+
+
+def test_preview_mode_arguments(capsys):
+    assert release.main([]) == 1 and "--pratinjau" in capsys.readouterr().err
+    assert release.main(["--pratinjau", "v1.1.0"]) == 1
+    assert "tidak memakai nama tag" in capsys.readouterr().err

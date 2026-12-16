@@ -19,6 +19,7 @@ from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import QToolTip
 
 from . import winapi
+from .customicons import CustomIcons
 from .islands import IslandsWindow, resolve_lnk
 from .pins import PinStore
 from .taskbar import NativeTaskbar
@@ -44,6 +45,9 @@ class ShellManager(QObject):
         self.api = api
         self.pins = PinStore(layout.config / "pins.json" if layout else None, resolve_lnk).load()
         self.taskbar = NativeTaskbar(layout.state if layout else None, api)
+        self.custom = CustomIcons(layout.config if layout else None)
+        self.custom.changed.connect(self._custom_changed)
+        self.look_menu = None        # diisi tray: isi menu "Taskbar Olympus"
         self.windows: dict[object, IslandsWindow] = {}
         self.catalog = None
         self.start_panel = None
@@ -102,9 +106,50 @@ class ShellManager(QObject):
         self._guard.start()
         self.apply_winkey()
 
+    def look(self) -> dict:
+        c = self.config
+        return {"size": c["ukuran_taskbar"], "align": c["posisi_ikon_taskbar"],
+                "autohide": c["taskbar_sembunyi_otomatis"], "seconds": c["jam_taskbar_detik"]}
+
+    def apply_look(self):
+        """Ukuran, posisi ikon, sembunyi otomatis, jam detik: berlaku langsung di semua monitor."""
+        look = self.look()
+        for w in self.windows.values():
+            w.set_look(**look)
+
+    def _hold_islands(self) -> bool:
+        return self.peeking or (self.start_panel is not None and self.start_panel.isVisible())
+
+    def show_look_menu(self, pos):
+        if self.look_menu is None:
+            return
+        from PySide6.QtWidgets import QMenu
+        m = QMenu()
+        title = m.addAction("Taskbar Olympus")
+        title.setEnabled(False)
+        m.addSeparator()
+        self.look_menu(m)
+        m.exec(pos)
+
+    def change_icon(self, key: str, name: str):
+        from ..ui.iconpicker import pick_icon
+        img = pick_icon(name)
+        if img is not None and not self.custom.set(key, name, img):
+            self.notify.emit("Ikon tidak bisa disimpan.")
+
+    def _custom_changed(self, key: str):
+        for w in self.windows.values():
+            w.forget_icon(key or None)
+        if self.start_panel is not None:
+            self.start_panel.forget_icons()
+
     def _add(self, screen, hotkey: bool):
         w = IslandsWindow(screen, self.pins, self.api, self.layout.state if self.layout else None,
-                          hotkey=hotkey)
+                          hotkey=hotkey, custom=self.custom, **self.look())
+        w.hold = self._hold_islands
+        w.settings_requested.connect(self.show_look_menu)
+        w.icon_change_requested.connect(self.change_icon)
+        w.icon_reset_requested.connect(self.custom.reset)
         w.emergency.connect(self.emergency)
         w.explorer_restarted.connect(self._rebuild_soon.start)
         w.peek_requested.connect(lambda w=w: self.toggle_peek(w))
@@ -251,10 +296,13 @@ class ShellManager(QObject):
         self.toggle_start(w.start_anchor(), w.screen_)
 
     def toggle_start(self, anchor, screen):
+        for w in self.windows.values():
+            if w.screen_ is screen:
+                w.reveal()
         if self.start_panel is None:
             from .startmenu import AppCatalog, StartPanel
             self.catalog = AppCatalog()
-            self.start_panel = StartPanel(self.catalog, self.api)
+            self.start_panel = StartPanel(self.catalog, self.api, custom=self.custom)
         self.start_panel.toggle_at(anchor, screen)
 
     def disable(self):

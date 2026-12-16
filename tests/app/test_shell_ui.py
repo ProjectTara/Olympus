@@ -537,3 +537,153 @@ def test_slow_windows_never_blocks_gui_thread(islands, monkeypatch, tmp_path):
     assert w.status == {"online": True, "vpn": False, "battery": (True, 80)}
     assert not panel.isVisible() and lay is not None and launched == []
     panel.deleteLater()
+
+
+# ---------------------------------------------------------------- tampilan taskbar (pratinjau.38)
+def test_layout_sizes_and_left_alignment():
+    from olympus.shell.islands import MARGIN, SIZES, compute_layout
+    for name, m in SIZES.items():
+        lay = compute_layout(1920, 6, 220, m)
+        assert lay.left.height() == m.h and lay.slots[0].width() == m.slot
+        assert lay.left.bottom() + 1 + MARGIN == m.reserve
+    assert [SIZES[n].reserve for n in ("kecil", "sedang", "besar")] == [60, 70, 80]
+    mid = compute_layout(1920, 6, 220)
+    left = compute_layout(1920, 6, 220, align="kiri")
+    assert mid.left.x() > 400                                 # tengah
+    assert left.left.x() == MARGIN and left.center.x() == left.left.right() + 1 + 12
+    assert left.right.right() == 1920 - MARGIN - 1             # status tetap di kanan
+
+
+@pytest.mark.gui
+def test_set_look_size_seconds_and_autohide(islands):
+    import time
+    from PySide6.QtCore import QPoint
+    from olympus.shell.islands import STRIP
+    w, api, app = islands
+    geo = w.screen_.geometry()
+    w.set_look("besar", "kiri", False, True)
+    assert w.height() == 80 and w.y() + w.height() == geo.y() + geo.height()
+    assert w._clock.interval() == 1000 and w._clock_width() > 50
+    w.set_look("kecil", "tengah", True, False)
+    assert w.height() == 60 and not w.hidden
+    far = QPoint(geo.center().x(), geo.top() + 100)
+    now = time.monotonic()
+    w._autohide_tick(now + 0.1, far)
+    assert not w.hidden                                        # belum 0,7 detik
+    w._autohide_tick(now + 1.0, far)
+    end = time.monotonic() + 2
+    while not w.hidden and time.monotonic() < end:
+        app.processEvents()
+    assert w.hidden and w.y() == geo.y() + geo.height() - STRIP
+    assert w.mask().boundingRect().height() == STRIP            # hanya garis pemicu
+    w.hold = lambda: True                                      # Menu Mulai terbuka: tidak turun
+    w._autohide_tick(now + 5, QPoint(geo.center().x(), geo.bottom()))   # kursor di tepi bawah
+    end = time.monotonic() + 2
+    while w._hidden_k > 0 and time.monotonic() < end:
+        app.processEvents()
+    assert w._hidden_k == 0 and w.y() == geo.y() + geo.height() - 60
+    w._autohide_tick(now + 10, far)
+    assert w._hidden_k == 0                                    # hold: tetap tampil
+    w.hold = lambda: False
+    w.set_look("sedang", "tengah", False, False)
+    assert w.height() == 70 and not w._ah_timer.isActive()
+
+
+@pytest.mark.gui
+def test_custom_icon_replaces_only_the_picture(islands, tmp_path):
+    from PySide6.QtGui import QColor, QImage
+    from olympus import transfer
+    from olympus.config import Config
+    from olympus.shell.customicons import CustomIcons
+    w, api, app = islands
+    store = CustomIcons(tmp_path / "config")
+    w.custom = store
+    store.changed.connect(lambda k: w.forget_icon(k or None))
+    entry = w.entries[0]
+    before = w.sharp_icon(entry, 32).toImage()
+    img = QImage(300, 300, QImage.Format_ARGB32)
+    img.fill(QColor("#ff8800"))
+    assert store.set(entry.key, entry.name, img)
+    assert (tmp_path / "config" / "ikon.json").exists()
+    after = w.sharp_icon(entry, 32).toImage()
+    assert after.pixelColor(16, 16).name() == "#ff8800" and after != before
+    assert store.image(entry.key).width() == 256                # disimpan maks 256 px
+    # klik tetap membuka aplikasi asli
+    from olympus import background
+    w._launch(entry)
+    assert background.wait()
+    assert api.calls[-1] == ("launch", "C:\\Windows\\explorer.exe")
+    # ekspor/impor ke perangkat lain membawa ikon
+    cfg = Config(tmp_path / "a.json").load()
+    data = transfer.export_data(cfg, None, "uji", store)
+    other = CustomIcons(tmp_path / "lain")
+    rep = transfer.import_data(data, Config(tmp_path / "b.json").load(), None, icons=other)
+    assert rep.icons == 1 and other.image(entry.key).pixelColor(5, 5).name() == "#ff8800"
+    assert other.image_for_app("x", "file explorer") is not None   # Menu Mulai: cocok lewat nama
+    store.reset(entry.key)
+    assert not store.has(entry.key) and w.sharp_icon(entry, 32).toImage() == before
+
+
+@pytest.mark.gui
+def test_icon_downscale_averages_instead_of_aliasing(qapp_shell):
+    """Pola garis tipis 1 px diperkecil 8x: hasil rata (abu-abu), bukan pola acak."""
+    from PySide6.QtGui import QColor, QImage
+    from olympus.shell.sharp import sharp_pixmap
+    src = QImage(256, 256, QImage.Format_ARGB32)
+    for y in range(256):
+        for x in range(256):
+            src.setPixelColor(x, y, QColor(255, 255, 255) if (x + y) % 2 else QColor(0, 0, 0))
+    out = sharp_pixmap(src, 32, 1.0).toImage()
+    assert out.width() == 32
+    vals = [out.pixelColor(x, y).red() for y in range(2, 30) for x in range(2, 30)]
+    assert max(vals) - min(vals) < 20 and 100 < sum(vals) / len(vals) < 155
+    hi = sharp_pixmap(src, 32, 1.25).toImage()
+    assert hi.width() == 40 and sharp_pixmap(src, 32, 1.25).devicePixelRatio() == 1.25
+
+
+@pytest.mark.gui
+def test_taskbar_look_menu_changes_config(qapp_shell, tmp_path):
+    from PySide6.QtWidgets import QMenu
+    from olympus.config import Config
+    from olympus.ui.menus import add_taskbar_look
+    cfg = Config(tmp_path / "s.json").load()
+    changed = []
+    m = QMenu()
+    add_taskbar_look(m, cfg, lambda k, v: changed.append((k, v)))
+    subs = {a.text(): a for a in m.actions()}
+    assert {"Ukuran", "Posisi ikon", "Monitor", "Sembunyikan otomatis", "Jam pakai detik"} <= set(subs)
+    size = {a.text(): a for a in subs["Ukuran"].menu().actions()}
+    assert size["Sedang"].isChecked()
+    size["Besar"].trigger()
+    subs["Sembunyikan otomatis"].trigger()
+    {a.text(): a for a in subs["Posisi ikon"].menu().actions()}["Kiri"].trigger()
+    assert changed == [("ukuran_taskbar", "besar"), ("taskbar_sembunyi_otomatis", True),
+                       ("posisi_ikon_taskbar", "kiri")]
+
+
+@pytest.mark.gui
+def test_icon_picker_builtin_and_file(qapp_shell, tmp_path):
+    from PySide6.QtGui import QColor, QImage
+    from olympus import background
+    from olympus.ui.iconpicker import IconPicker
+
+    def img(c):
+        i = QImage(96, 96, QImage.Format_ARGB32)
+        i.fill(QColor(c))
+        return i
+
+    dlg = IconPicker("Aplikasi Bintang", builtin=lambda: [img("#ff0000"), img("#00ff00"), img("#0000ff")])
+    assert background.wait()
+    assert dlg.list.count() == 3 and not dlg.btn_ok.isEnabled()
+    dlg.list.setCurrentRow(2)
+    assert dlg.btn_ok.isEnabled() and dlg.btn_ok.text() == "Pakai" and dlg.btn_cancel.text() == "Batal"
+    dlg.accept_choice()
+    assert dlg.chosen.pixelColor(1, 1).name() == "#0000ff"
+    png = tmp_path / "ikon.png"
+    img("#123456").save(str(png))
+    dlg2 = IconPicker("X", builtin=lambda: [])
+    dlg2.load_file(str(png))
+    assert background.wait()
+    assert dlg2.list.count() == 1 and dlg2.btn_ok.isEnabled() and "1 ikon" in dlg2.status.text()
+    dlg.deleteLater()
+    dlg2.deleteLater()

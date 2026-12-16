@@ -173,3 +173,68 @@ def shell_image(parsing_name: str, size: int = 48) -> QImage | None:
     except Exception:
         log.exception("ikon shell gagal: %s", parsing_name)
         return None
+
+
+def _hbitmap_image(a, hbm) -> QImage | None:
+    """HBITMAP 32-bit -> QImage (tanpa menghapus hbm)."""
+    ctypes = a["ctypes"]
+    bm = a["BITMAP"]()
+    a["get_object"](hbm, ctypes.sizeof(bm), ctypes.byref(bm))
+    w, h = bm.bmWidth, abs(bm.bmHeight)
+    if w <= 0 or h <= 0:
+        return None
+    bi = a["BITMAPINFOHEADER"](ctypes.sizeof(a["BITMAPINFOHEADER"]), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+    buf = ctypes.create_string_buffer(w * h * 4)
+    dc = a["get_dc"](None)
+    try:
+        lines = a["get_dibits"](dc, hbm, 0, h, buf, ctypes.byref(bi), 0)
+    finally:
+        a["release_dc"](None, dc)
+    return hbitmap_bytes_to_image(buf.raw, w, h) if lines == h else None
+
+
+def file_icons(path: str, size: int = 96, limit: int = 300) -> list[QImage]:
+    """Semua ikon di dalam .exe/.dll/.icl (mis. imageres.dll), ukuran `size` px."""
+    if sys.platform != "win32" or not path:
+        return []
+    try:
+        a = _load()
+        ctypes, wt = a["ctypes"], a["wt"]
+        user32, shell32 = ctypes.windll.user32, ctypes.windll.shell32
+
+        class ICONINFO(ctypes.Structure):
+            _fields_ = [("fIcon", wt.BOOL), ("xHotspot", wt.DWORD), ("yHotspot", wt.DWORD),
+                        ("hbmMask", wt.HBITMAP), ("hbmColor", wt.HBITMAP)]
+
+        count_fn = ctypes.WINFUNCTYPE(wt.UINT, wt.LPCWSTR, ctypes.c_int, ctypes.c_void_p,
+                                      ctypes.c_void_p, wt.UINT)(("ExtractIconExW", shell32))
+        extract = ctypes.WINFUNCTYPE(wt.UINT, wt.LPCWSTR, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                     ctypes.POINTER(wt.HICON), ctypes.POINTER(wt.UINT), wt.UINT,
+                                     wt.UINT)(("PrivateExtractIconsW", user32))
+        info_fn = ctypes.WINFUNCTYPE(wt.BOOL, wt.HICON, ctypes.POINTER(ICONINFO))(("GetIconInfo", user32))
+        destroy = ctypes.WINFUNCTYPE(wt.BOOL, wt.HICON)(("DestroyIcon", user32))
+        n = min(int(count_fn(path, -1, None, None, 0)), limit)
+        out: list[QImage] = []
+        for i in range(n):
+            hicon, ident = wt.HICON(), wt.UINT()
+            if extract(path, i, size, size, ctypes.byref(hicon), ctypes.byref(ident), 1, 0) != 1 \
+                    or not hicon:
+                continue
+            try:
+                ii = ICONINFO()
+                if not info_fn(hicon, ctypes.byref(ii)):
+                    continue
+                try:
+                    img = _hbitmap_image(a, ii.hbmColor) if ii.hbmColor else None
+                finally:
+                    for hbm in (ii.hbmColor, ii.hbmMask):
+                        if hbm:
+                            a["delete"](hbm)
+                if img is not None and not img.isNull():
+                    out.append(img)
+            finally:
+                destroy(hicon)
+        return out
+    except Exception:
+        log.exception("ikon dari file gagal dibaca: %s", path)
+        return []

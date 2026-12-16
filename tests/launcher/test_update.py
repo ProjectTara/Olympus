@@ -57,6 +57,32 @@ def test_check_picks_highest_and_skips_bad_and_older(source, key):
     assert update.check(source.url, "v1.10.0", set()) is None
 
 
+def test_signed_preview_tags_only_for_preview_installs(layout, source, key, trusted):
+    source.commit(version_files("v1.0.2"))
+    source.release("v1.0.2", key)
+    source.commit(version_files("v1.1.0-pratinjau.40"))
+    sha = source.release("v1.1.0-pratinjau.40", key)
+    # instalasi resmi tidak pernah melihat pratinjau
+    assert update.check(source.url, "v1.0.2", set()) is None
+    with pytest.raises(update.UpdateError, match="pratinjau di instalasi resmi"):
+        _prepare(layout, source, "v1.1.0-pratinjau.40", sha, trusted, current="v1.0.2")
+    # instalasi pratinjau: tombol update memasang pratinjau bertanda tangan berikutnya
+    info = update.check(source.url, "v1.1.0-pratinjau.37", set())
+    assert info == UpdateInfo("v1.1.0-pratinjau.40", sha)
+    _prepare(layout, source, info.tag, info.sha, trusted, current="v1.1.0-pratinjau.37")
+    assert layout.read_pointer("pending") == "v1.1.0-pratinjau.40"
+
+
+def test_unsigned_preview_tag_is_rejected(layout, source, key, trusted):
+    source.commit(version_files("v1.1.0-pratinjau.41"))
+    git(source.path, "tag", "-a", "-m", "tanpa tanda tangan", "v1.1.0-pratinjau.41")
+    info = update.check(source.url, "v1.1.0-pratinjau.37", set())
+    assert info.tag == "v1.1.0-pratinjau.41"
+    with pytest.raises(Exception):
+        _prepare(layout, source, info.tag, info.sha, trusted, current="v1.1.0-pratinjau.37")
+    assert layout.read_pointer("pending") is None
+
+
 def test_check_from_preview_only_takes_newer_release(source, key):
     for v in ("v1.0.2", "v1.1.0"):
         source.commit(version_files(v))

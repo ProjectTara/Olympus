@@ -30,6 +30,7 @@ class ImportReport:
     ignored: list[str] = field(default_factory=list)
     pins_added: int = 0
     pins_missing: list[str] = field(default_factory=list)
+    icons: int = 0
 
     def summary(self) -> str:
         parts = [f"{self.settings} pengaturan dimuat"]
@@ -39,13 +40,15 @@ class ImportReport:
             parts.append(f"{len(self.pins_missing)} pin dilewati (aplikasinya tidak ada di "
                          f"perangkat ini: {', '.join(self.pins_missing[:5])}"
                          f"{'…' if len(self.pins_missing) > 5 else ''})")
+        if self.icons:
+            parts.append(f"{self.icons} ikon pilihan dimuat")
         if self.ignored:
             parts.append(f"{len(self.ignored)} nilai tidak dikenal diabaikan")
         return "; ".join(parts) + "."
 
 
-def export_data(config, pins, version: str) -> dict:
-    return {
+def export_data(config, pins, version: str, icons=None) -> dict:
+    data = {
         "format": FORMAT,
         "format_versi": FORMAT_VERSION,
         "dari_versi": version,
@@ -53,10 +56,13 @@ def export_data(config, pins, version: str) -> dict:
         "pin": [{"path": p.path, "target": p.target, "name": p.name}
                 for p in (pins.pins if pins is not None else [])],
     }
+    if icons is not None and icons.keys():
+        data["ikon"] = icons.export()      # ikon pilihan (PNG base64), ikut ke perangkat lain
+    return data
 
 
-def export_file(path: Path, config, pins, version: str):
-    Path(path).write_text(json.dumps(export_data(config, pins, version), ensure_ascii=False,
+def export_file(path: Path, config, pins, version: str, icons=None):
+    Path(path).write_text(json.dumps(export_data(config, pins, version, icons), ensure_ascii=False,
                                      indent=2), encoding="utf-8")
 
 
@@ -72,7 +78,7 @@ def read_file(path: Path) -> dict:
     return data
 
 
-def import_data(data: dict, config, pins, exists=os.path.exists) -> ImportReport:
+def import_data(data: dict, config, pins, exists=os.path.exists, icons=None) -> ImportReport:
     """Terapkan ke `config` (dan `pins` kalau ada). Pemanggil yang menyimpan & menerapkan."""
     rep = ImportReport()
     settings = data.get("pengaturan")
@@ -104,4 +110,6 @@ def import_data(data: dict, config, pins, exists=os.path.exists) -> ImportReport
             rep.pins_added += 1
         if rep.pins_added:
             pins.save()
+    if icons is not None and isinstance(data.get("ikon"), dict):
+        rep.icons = icons.import_(data["ikon"])
     return rep

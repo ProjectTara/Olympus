@@ -29,19 +29,45 @@ CHOICE_MENUS = [
 ]
 
 
+TASKBAR_CHOICES = [
+    ("ukuran_taskbar", "Ukuran", [("kecil", "Kecil"), ("sedang", "Sedang"), ("besar", "Besar")]),
+    ("posisi_ikon_taskbar", "Posisi ikon", [("tengah", "Tengah"), ("kiri", "Kiri")]),
+    ("monitor_taskbar", "Monitor", [("semua", "Semua monitor"), ("utama", "Monitor utama saja")]),
+]
+
+
+def _choice(menu: QMenu, config, key: str, title: str, options, on_change):
+    sub = menu.addMenu(title)
+    group = QActionGroup(sub)
+    for value, label in options:
+        a = sub.addAction(label)
+        a.setCheckable(True)
+        a.setChecked(config[key] == value)
+        a.triggered.connect(lambda _=False, k=key, v=value: on_change(k, v))
+        group.addAction(a)
+    return sub
+
+
+def add_taskbar_look(menu: QMenu, config, on_change: Callable[[str, object], None]):
+    """Ukuran, posisi ikon, monitor, sembunyi otomatis, jam detik. Dipakai di menu tray dan
+    klik kanan pulau kanan (menu "Taskbar Olympus")."""
+    for key, title, options in TASKBAR_CHOICES:
+        _choice(menu, config, key, title, options, on_change)
+    for key, label in (("taskbar_sembunyi_otomatis", "Sembunyikan otomatis"),
+                       ("jam_taskbar_detik", "Jam pakai detik")):
+        a = menu.addAction(label)
+        a.setCheckable(True)
+        a.setChecked(config[key])
+        a.toggled.connect(lambda on, k=key: on_change(k, on))
+
+
 def add_taskbar_setting(menu: QMenu, config, on_change: Callable[[str, object], None]):
     act = menu.addAction("Ganti taskbar Windows (beta)")
     act.setCheckable(True)
     act.setChecked(config["taskbar_aktif"])
     act.toggled.connect(lambda on: on_change("taskbar_aktif", on))
-    sub = menu.addMenu("Monitor taskbar")
-    group = QActionGroup(sub)
-    for value, label in (("semua", "Semua monitor"), ("utama", "Monitor utama saja")):
-        a = sub.addAction(label)
-        a.setCheckable(True)
-        a.setChecked(config["monitor_taskbar"] == value)
-        a.triggered.connect(lambda _=False, v=value: on_change("monitor_taskbar", v))
-        group.addAction(a)
+    look = menu.addMenu("Taskbar Olympus")
+    add_taskbar_look(look, config, on_change)
     win = menu.addAction("Tombol Win membuka Menu Mulai Olympus")
     win.setCheckable(True)
     win.setChecked(config["tombol_win_mulai"])

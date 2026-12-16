@@ -28,9 +28,10 @@ QPushButton#utama:hover { background: #6a82ff; }
 
 
 class WelcomeWizard(QDialog):
-    def __init__(self, config, pins=None, home: Path | None = None, parent=None):
+    def __init__(self, config, pins=None, home: Path | None = None, parent=None, icons=None):
         super().__init__(parent)
         self.config, self.pins, self.home = config, pins, home
+        self.icons = icons
         self.imported: transfer.ImportReport | None = None
         self.setWindowTitle(f"Selamat datang di {APP_NAME}")
         self.setStyleSheet(STYLE)
@@ -89,7 +90,8 @@ class WelcomeWizard(QDialog):
 
     def import_from(self, path: Path) -> bool:
         try:
-            self.imported = transfer.import_data(transfer.read_file(path), self.config, self.pins)
+            self.imported = transfer.import_data(transfer.read_file(path), self.config, self.pins,
+                                                 icons=self.icons)
         except transfer.TransferError as e:
             self.status.setText(f"Impor gagal: {e}")
             return False

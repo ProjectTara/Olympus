@@ -297,14 +297,90 @@ def release(tag: str, trial: bool) -> int:
     return 0
 
 
+def preview_release(trial: bool) -> int:
+    """Tandatangani build pratinjau commit HEAD (tag vX.Y.Z-pratinjau.N) supaya perangkat uji
+    bisa memasangnya lewat tombol Cek update. Pemeriksaan tanda tangan sama dengan rilis."""
+    net.use_system_certs()
+    step("Repo dan cabang")
+    if git("status", "--porcelain"):
+        raise ReleaseError("ada perubahan yang belum di-commit; tanda tangan harus dari repo bersih")
+    if git("rev-parse", "--abbrev-ref", "HEAD") != BRANCH:
+        raise ReleaseError(f"pratinjau hanya dari cabang {BRANCH}")
+    git("fetch", REMOTE, BRANCH, "--tags", "--force")
+    commit = git("rev-parse", "HEAD")
+    if commit != git("rev-parse", f"{REMOTE}/{BRANCH}"):
+        raise ReleaseError(f"HEAD tidak sama dengan {REMOTE}/{BRANCH}; jalankan git pull dulu")
+    print(f"commit {commit[:12]} di {BRANCH}")
+
+    step("CI dan build pratinjau untuk commit ini")
+    ok, detail = ci_verdict(github(f"actions/runs?head_sha={commit}&per_page=50")["workflow_runs"])
+    if not ok:
+        raise ReleaseError(f"CI belum hijau: {detail}")
+    rel = github(f"releases/tags/{PREVIEW_TAG}")
+    m = re.search(r"\b(v\d+\.\d+\.\d+)-pratinjau\.\d+\b", rel.get("name") or "")
+    if not m:
+        raise ReleaseError(f"judul pratinjau tanpa nomor build: {rel.get('name')!r}")
+    tag = preview_build(rel, commit, m.group(1))
+    existing = [t for t in git("tag", "--list", "v*").split() if Version.parse_installed(t)]
+    if tag in existing:
+        raise ReleaseError(f"{tag} sudah ditandatangani")
+    newest = max(existing, key=Version.parse_installed, default=None)
+    if newest and Version.parse_installed(tag) <= Version.parse_installed(newest):
+        raise ReleaseError(f"{tag} harus lebih baru dari {newest}")
+    notes = changelog_section((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), "Belum dirilis") or ""
+    print(f"{tag} ({detail})")
+
+    step("Kunci tanda tangan")
+    key = signing_key_from_git()
+    keys = trusted_keys()
+    if key not in keys:
+        raise ReleaseError("kunci Git Anda tidak ada di launcher/olympus_launcher/trusted_keys.py")
+
+    step("Manifest dan tanda tangan")
+    manifest = manifest_for(commit)
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8",
+                                     newline="\n") as f:
+        f.write(build_message(tag, notes, manifest))
+        msg_file = f.name
+    print("Git akan meminta passphrase kunci Anda.")
+    try:
+        git("tag", "-s", "--cleanup=verbatim", "-F", msg_file, tag, commit, capture=False)
+    finally:
+        Path(msg_file).unlink(missing_ok=True)
+
+    step("Verifikasi seperti peluncur")
+    try:
+        signer = check_tag_object(tag_raw(tag), tag, commit, manifest, keys)
+    except Exception:
+        git("tag", "-d", tag)
+        raise
+    print(f"tanda tangan sah (kunci {signer.hex()[:16]}…), manifest {manifest[:16]}…")
+    if trial:
+        git("tag", "-d", tag)
+        step("Mode coba: tag lokal dihapus, tidak ada yang di-push")
+        return 0
+    step("Push tag pratinjau")
+    git("push", REMOTE, f"refs/tags/{tag}", capture=False)
+    print(f"Selesai: {tag}. Di perangkat uji: Tray > Cek update.")
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Rilis resmi Olympus (tag bertanda tangan)")
-    p.add_argument("tag")
+    p.add_argument("tag", nargs="?", help="vX.Y.Z (tidak dipakai dengan --pratinjau)")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--coba", action="store_true", help="semua langkah tanpa push; tag dihapus lagi")
     g.add_argument("--periksa", action="store_true", help="hanya verifikasi tag yang sudah ada")
+    p.add_argument("--pratinjau", action="store_true",
+                   help="tandatangani build pratinjau commit ini untuk tombol update perangkat uji")
     a = p.parse_args(argv)
     try:
+        if a.pratinjau:
+            if a.tag or a.periksa:
+                raise ReleaseError("--pratinjau tidak memakai nama tag atau --periksa")
+            return preview_release(a.coba)
+        if not a.tag:
+            raise ReleaseError("sebutkan tag, mis. v1.1.0, atau pakai --pratinjau")
         return verify_existing(a.tag) if a.periksa else release(a.tag, a.coba)
     except Exception as e:
         print(f"\nRILIS DIHENTIKAN: {e}", file=sys.stderr)

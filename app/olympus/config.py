@@ -29,6 +29,10 @@ DEFAULTS: dict = {
     "sudah_lihat_petunjuk_taskbar": False,
     "monitor_taskbar": "semua",
     "tombol_win_mulai": False,   # tombol Win di keyboard membuka Menu Mulai Olympus
+    "ukuran_taskbar": "sedang",
+    "posisi_ikon_taskbar": "tengah",
+    "taskbar_sembunyi_otomatis": False,
+    "jam_taskbar_detik": False,
 }
 
 # Nilai yang diizinkan untuk pengaturan berbentuk pilihan.
@@ -38,6 +42,8 @@ CHOICES: dict[str, tuple] = {
     "monitor_notch": ("utama", "semua"),
     "buka_kartu": ("arahkan", "klik"),
     "monitor_taskbar": ("utama", "semua"),
+    "ukuran_taskbar": ("kecil", "sedang", "besar"),
+    "posisi_ikon_taskbar": ("tengah", "kiri"),
 }
 
 

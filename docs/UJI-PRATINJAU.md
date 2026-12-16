@@ -15,7 +15,10 @@ Pakai Olympus seperti biasa minimal satu jam kerja, lalu cek:
 5. Pulau taskbar: klik pin, buka aplikasi, `^` ikon tersembunyi, di semua monitor.
 6. Notch: media, jam, rak file, clipboard.
 7. Pindah jaringan (Wi-Fi/VPN nyala-mati) dan tidur/bangun laptop: Olympus tetap merespons.
-8. Tray > "Salin info untuk laporan masalah", tempel di Notepad: baris "Macet tercatat: 0 kali".
+8. Taskbar Olympus: ukuran Kecil/Sedang/Besar, posisi kiri/tengah, sembunyikan otomatis
+   (muncul di tepi bawah semua monitor), jam detik. Jendela maksimal tidak tertutup pulau.
+9. Ikon tajam di 125%/150%; Ganti ikon lalu Kembalikan ikon asli.
+10. Tray > "Salin info untuk laporan masalah", tempel di Notepad: baris "Macet tercatat: 0 kali".
 
-Kalau ada poin yang gagal: salin info laporan (poin 8), kirim ke chat, dan JANGAN rilis.
+Kalau ada poin yang gagal: salin info laporan (poin 10), kirim ke chat, dan JANGAN rilis.
 `scripts/release.py` meminta versi dari poin 1 dan konfirmasi daftar cek ini sebelum menandatangani.

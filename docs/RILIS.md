@@ -74,6 +74,21 @@ Tanpa `--coba`, skrip:
 7. memeriksa tag dengan kode yang sama persis dengan peluncur;
 8. push tag, menunggu workflow **Rilis**, dan memastikan installer benar-benar ada di GitHub Release.
 
+### Pratinjau lewat tombol update
+
+Untuk perangkat yang memakai build pratinjau: setelah workflow **Installer pratinjau** hijau,
+
+```powershell
+cd $env:USERPROFILE\Olympus-rilis
+git pull
+& "$env:LOCALAPPDATA\Olympus\runtimes\base\python.exe" scripts\release.py --pratinjau
+```
+
+Skrip menandatangani tag `vX.Y.Z-pratinjau.N` (nomor sama dengan build pratinjau commit itu)
+dan mem-push-nya. Perangkat uji: Tray > Cek update. Pemeriksaannya sama dengan rilis resmi
+(tanda tangan, manifest, versi hanya naik). Instalasi resmi tidak pernah menerima tag
+pratinjau, dan tag pratinjau tidak memicu workflow Rilis.
+
 Workflow **Rilis** memeriksa tanda tangan sekali lagi sebelum membangun installer. CI tidak
 pernah membuat atau menandatangani tag.
 

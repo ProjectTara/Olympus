@@ -41,7 +41,7 @@ def create_signed_tag(repo_path: Path, tag: str, private_key, *,
     `manifest_override` dan `object_tag_name` hanya untuk tes serangan
     (manifest palsu, nama tag di objek berbeda dari ref).
     """
-    if Version.parse_tag(tag) is None:
+    if Version.parse_installed(tag) is None:
         raise ValueError(f"nama tag rilis tidak sah: {tag}")
     repo = Repo(str(repo_path))
     commit = commit_sha or repo.head().decode()

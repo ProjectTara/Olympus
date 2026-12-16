@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QLabel, QMenu, QSystem
 from .. import APP_NAME, VERSION, autostart, background, diag, transfer, update_client
 from . import dialogs
 from .logo import app_icon
-from .menus import add_notch_settings, add_taskbar_setting
+from .menus import add_notch_settings, add_taskbar_look, add_taskbar_setting
 from olympus_launcher import EXIT_RESTART
 from olympus_launcher.state import Layout
 
@@ -87,6 +87,8 @@ class TrayApp:
             self.act_taskbar = add_taskbar_setting(self.menu, self.config, self._on_setting)
             if not getattr(self, "_shell_hooked", False):
                 self.shell.notify.connect(self._on_shell_notify)
+                # klik kanan pulau kanan: menu Taskbar Olympus yang sama
+                self.shell.look_menu = lambda m: add_taskbar_look(m, self.config, self._on_setting)
                 self._shell_hooked = True
             self.menu.addSeparator()
         if self.notches is not None:
@@ -117,6 +119,10 @@ class TrayApp:
     def pins(self):
         return self.shell.pins if self.shell is not None else None
 
+    @property
+    def icons(self):
+        return self.shell.custom if self.shell is not None else None
+
     def set_autostart(self, on: bool):
         if not autostart.set_enabled(on, self.layout.home):
             self.act_auto.blockSignals(True)
@@ -131,7 +137,7 @@ class TrayApp:
         if not path:
             return
         try:
-            transfer.export_file(Path(path), self.config, self.pins, VERSION)
+            transfer.export_file(Path(path), self.config, self.pins, VERSION, self.icons)
         except OSError as e:
             dialogs.info(None, f"Ekspor gagal: {e}")
             return
@@ -146,7 +152,7 @@ class TrayApp:
 
     def import_from(self, path: Path) -> transfer.ImportReport | None:
         try:
-            rep = transfer.import_data(transfer.read_file(path), self.config, self.pins)
+            rep = transfer.import_data(transfer.read_file(path), self.config, self.pins, icons=self.icons)
         except transfer.TransferError as e:
             dialogs.info(None, f"Impor gagal: {e}")
             return None
@@ -165,7 +171,7 @@ class TrayApp:
     def show_welcome(self):
         """Perangkat baru (belum ada settings.json): wizard sekali, lalu petunjuk biasa."""
         from .wizard import WelcomeWizard
-        w = WelcomeWizard(self.config, self.pins, self.layout.home)
+        w = WelcomeWizard(self.config, self.pins, self.layout.home, icons=self.icons)
         w.exec()
         w.apply()
         self.apply_all()
@@ -182,6 +188,9 @@ class TrayApp:
         self.config.save()
         if key == "monitor_taskbar":
             self.shell.apply_config(force=True)
+        elif key in ("ukuran_taskbar", "posisi_ikon_taskbar", "taskbar_sembunyi_otomatis",
+                     "jam_taskbar_detik"):
+            self.shell.apply_look()
         elif key == "tombol_win_mulai":
             self.shell.apply_winkey()
         elif key == "taskbar_aktif":

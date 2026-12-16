@@ -13,6 +13,9 @@ Calon v1.1.0. Diuji dulu sebagai build pratinjau `v1.1.0-pratinjau.N`.
   jaringan), status IP/VPN/baterai di pulau dan strip, serta pembacaan ulang Start Menu.
 - Rak file: file di drive jaringan tidak lagi diperiksa atau diambil ikonnya di thread GUI.
 - Log tidak lagi menulis "mengimpor N pin" setiap kali Olympus mulai.
+- Ikon pecah/bergerigi (terutama ikon yang tidak bulat) dan berbintik (garis tipis): ikon
+  besar dari Windows kini diperkecil sekali dengan rata-rata area tepat ke ukuran piksel
+  layar, bukan diperkecil saat menggambar. Berlaku di pulau taskbar dan Menu Mulai.
 
 ### Ditambahkan
 - Pengawas macet: kalau tampilan tidak merespons lebih dari 3 detik, posisi kode setiap
@@ -28,6 +31,15 @@ Calon v1.1.0. Diuji dulu sebagai build pratinjau `v1.1.0-pratinjau.N`.
   asli 45 detik dengan taskbar dan tombol Win aktif; gagal kalau tampilan macet.
 - `scripts/release.py` hanya menandatangani commit yang build pratinjaunya sudah diuji tangan
   (versi di tray laptop uji harus cocok) dan daftar cek `docs/UJI-PRATINJAU.md` lolos.
+- Taskbar Olympus (tray, atau klik kanan pulau kanan): ukuran Kecil/Sedang/Besar (ruang bawah
+  60/70/80 px), posisi ikon tengah atau kiri, sembunyikan otomatis (muncul saat kursor di tepi
+  bawah), jam pakai detik. Berlaku langsung tanpa restart.
+- Ganti ikon: klik kanan ikon > Ganti ikon… (file .png/.ico/.exe/.dll atau ikon bawaan Windows),
+  Kembalikan ikon asli. Hanya tampilan di Olympus; aplikasi yang dibuka tetap sama. Ikon
+  disalin ke `config\ikon\` dan ikut ekspor/impor pengaturan.
+- Pratinjau bertanda tangan: `scripts/release.py --pratinjau` menandatangani build pratinjau
+  (tag `vX.Y.Z-pratinjau.N`). Instalasi pratinjau lalu cukup Tray > Cek update. Instalasi resmi
+  tidak pernah menerima tag pratinjau.
 
 ## [1.0.2] - 2026-12-16
 

@@ -19,9 +19,12 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-from PySide6.QtCore import QFileInfo, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap, QRegion
-from PySide6.QtWidgets import QFileIconProvider, QMenu, QToolTip, QWidget
+import time
+
+from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen,
+                           QPixmap, QRegion)
+from PySide6.QtWidgets import QApplication, QFileIconProvider, QMenu, QToolTip, QWidget
 
 from .. import background
 from ..notch import avoid
@@ -29,23 +32,49 @@ from ..notch.clock import format_clock
 from ..notch.paint import FG, FG_DIM, font, paint_icon
 from ..sysinfo import info
 from . import iconloader, winapi
+from .sharp import pixel_size, sharp_pixmap
 from .model import AppEntry, build_entries, click_action
 from .pins import PinStore
 
 log = logging.getLogger("olympus.shell.islands")
 
-ISLAND_H = 54
 MARGIN = 8
-RESERVE = ISLAND_H + 2 * MARGIN    # ruang yang dipesan di bawah layar
 GAP = 12
 PAD = 9
-ICON = 32
 ICON_SRC = 96          # ukuran sumber ikon (tajam sampai skala 300%)
-SLOT = 46
-MIN_SLOT = 34
-LEFT_W = PAD * 2 + 40 + 6 + 40
 HOTKEY_ID = 0x0B1
 BG = QColor(22, 24, 36, 235)
+STRIP = 2              # sisa pulau yang tersembunyi otomatis: garis 2 px di tepi bawah
+HIDE_AFTER_S = 0.7     # kursor meninggalkan pulau selama ini: turun lagi
+
+
+@dataclass(frozen=True)
+class Metrics:
+    """Ukuran taskbar (pengaturan "Ukuran taskbar")."""
+    h: int          # tinggi pulau
+    icon: int       # ikon aplikasi
+    slot: int       # lebar slot ikon
+    min_slot: int   # slot tersempit saat aplikasi banyak
+    btn: int        # tombol Mulai / Cari
+    font: float     # skala teks jam dan status
+
+    @property
+    def reserve(self) -> int:     # ruang yang dipesan di bawah layar
+        return self.h + 2 * MARGIN
+
+    @property
+    def left_w(self) -> int:
+        return PAD * 2 + self.btn * 2 + 6
+
+
+SIZES = {
+    "kecil": Metrics(h=44, icon=24, slot=36, min_slot=28, btn=32, font=0.85),
+    "sedang": Metrics(h=54, icon=32, slot=46, min_slot=34, btn=40, font=1.0),
+    "besar": Metrics(h=64, icon=40, slot=56, min_slot=42, btn=48, font=1.15),
+}
+_M = SIZES["sedang"]
+ISLAND_H, ICON, SLOT, MIN_SLOT = _M.h, _M.icon, _M.slot, _M.min_slot   # ukuran bawaan
+RESERVE, LEFT_W = _M.reserve, _M.left_w
 
 
 @dataclass
@@ -56,18 +85,23 @@ class Layout:
     slots: list[QRect]
 
 
-def compute_layout(width: int, n_apps: int, right_w: int) -> Layout:
-    """Posisi tiga pulau (koordinat jendela). Slot ikon menyempit kalau aplikasi banyak."""
-    y = RESERVE - MARGIN - ISLAND_H
-    avail = width - 2 * MARGIN - LEFT_W - right_w - 2 * GAP - 2 * PAD
-    slot = SLOT if n_apps * SLOT <= avail else max(MIN_SLOT, avail // max(1, n_apps))
+def compute_layout(width: int, n_apps: int, right_w: int, m: Metrics = _M,
+                   align: str = "tengah") -> Layout:
+    """Posisi tiga pulau (koordinat jendela). Slot ikon menyempit kalau aplikasi banyak.
+    align "tengah": ketiga pulau di tengah; "kiri": Mulai + aplikasi di kiri, status di kanan."""
+    y = m.reserve - MARGIN - m.h
+    avail = width - 2 * MARGIN - m.left_w - right_w - 2 * GAP - 2 * PAD
+    slot = m.slot if n_apps * m.slot <= avail else max(m.min_slot, avail // max(1, n_apps))
     center_w = PAD * 2 + max(1, n_apps) * slot
-    total = LEFT_W + GAP + center_w + GAP + right_w
-    x0 = max(MARGIN, (width - total) // 2)
-    left = QRect(x0, y, LEFT_W, ISLAND_H)
-    center = QRect(left.right() + 1 + GAP, y, center_w, ISLAND_H)
-    right = QRect(center.right() + 1 + GAP, y, right_w, ISLAND_H)
-    slots = [QRect(center.x() + PAD + i * slot, y, slot, ISLAND_H) for i in range(n_apps)]
+    total = m.left_w + GAP + center_w + GAP + right_w
+    x0 = MARGIN if align == "kiri" else max(MARGIN, (width - total) // 2)
+    left = QRect(x0, y, m.left_w, m.h)
+    center = QRect(left.right() + 1 + GAP, y, center_w, m.h)
+    rx = center.right() + 1 + GAP
+    if align == "kiri":
+        rx = max(rx, width - MARGIN - right_w)
+    right = QRect(rx, y, right_w, m.h)
+    slots = [QRect(center.x() + PAD + i * slot, y, slot, m.h) for i in range(n_apps)]
     return Layout(left, center, right, slots)
 
 
@@ -109,8 +143,13 @@ class IslandsWindow(QWidget):
     explorer_restarted = Signal()  # pesan TaskbarCreated: Explorer dimulai ulang
     peek_requested = Signal()   # tombol ^ diklik; status dipegang ShellManager
     start_requested = Signal(QPoint, object)   # titik jangkar (global), layar
+    settings_requested = Signal(QPoint)        # klik kanan pulau kanan: menu Taskbar Olympus
+    icon_change_requested = Signal(str, str)   # kunci aplikasi, nama: Ganti ikon…
+    icon_reset_requested = Signal(str)         # kunci aplikasi: Kembalikan ikon asli
 
-    def __init__(self, screen, pins: PinStore, api=winapi, state_dir=None, hotkey: bool = True):
+    def __init__(self, screen, pins: PinStore, api=winapi, state_dir=None, hotkey: bool = True,
+                 custom=None, size: str = "sedang", align: str = "tengah", autohide: bool = False,
+                 seconds: bool = False):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                          | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -128,7 +167,20 @@ class IslandsWindow(QWidget):
         self.hover: tuple[str, int] | None = None
         self.peeking = False
         self.status = {"online": True, "vpn": False, "battery": None}
-        self._icons: dict[str, QPixmap] = {}
+        self._icons: dict[str, QPixmap] = {}       # ikon sumber (besar) per aplikasi
+        self._sharp: dict[tuple, QPixmap] = {}      # ikon jadi per (aplikasi, piksel)
+        self.custom = custom                        # ikon pilihan pengguna (CustomIcons)
+        self.m = SIZES.get(size, _M)
+        self.align = align
+        self.autohide = autohide
+        self.seconds = seconds
+        self.hold = lambda: False                   # manager: jangan turun (Menu Mulai terbuka, dst.)
+        self._hidden_k = 0.0                        # 0 tampil penuh, 1 tersembunyi (garis 2 px)
+        self._inside_at = time.monotonic()
+        self._anim = QVariantAnimation(self, duration=160)
+        self._anim.valueChanged.connect(self._set_hidden_k)
+        self._ah_timer = QTimer(self, interval=120)
+        self._ah_timer.timeout.connect(self._autohide_tick)
         self._provider = QFileIconProvider()
         self._loader = iconloader.shared()
         self._loader.ready.connect(self._icon_ready)
@@ -142,7 +194,7 @@ class IslandsWindow(QWidget):
         self._poll.timeout.connect(self.refresh)
         self._status_timer = QTimer(self, interval=5000)
         self._status_timer.timeout.connect(self.refresh_status)
-        self._clock = QTimer(self, interval=15_000)
+        self._clock = QTimer(self, interval=1000 if seconds else 15_000)
         self._clock.timeout.connect(self.update)
         self._hover_timer = QTimer(self, singleShot=True, interval=450)
         self._hover_timer.timeout.connect(self._open_preview)
@@ -158,19 +210,23 @@ class IslandsWindow(QWidget):
             from .appbar import AppBar
             hwnd = int(self.winId())
             self.appbar = AppBar(hwnd, winapi.ABE_BOTTOM,
-                                 lambda: round(RESERVE * self.screen_.devicePixelRatio()),
+                                 lambda: round(self.m.reserve * self.screen_.devicePixelRatio()),
                                  lambda: avoid.monitor_rect(hwnd), self.state_dir,
                                  on_fullscreen=self._on_fullscreen)
-            self.appbar.register()
+            if not self.autohide:
+                self.appbar.register()
             if self.hotkey and not self.api.register_hotkey(hwnd, HOTKEY_ID, winapi.MOD_CONTROL | winapi.MOD_ALT
                                             | winapi.MOD_SHIFT, winapi.KEY_T):
                 log.warning("pintasan darurat Ctrl+Alt+Shift+T gagal didaftarkan")
         for t in (self._poll, self._status_timer, self._clock):
             t.start()
+        if self.autohide:
+            self._ah_timer.start()
 
     def shutdown(self):
-        for t in (self._poll, self._status_timer, self._clock, self._hover_timer):
+        for t in (self._poll, self._status_timer, self._clock, self._hover_timer, self._ah_timer):
             t.stop()
+        self._anim.stop()
         self._close_preview()
         if self.appbar is not None:
             self.appbar.remove()
@@ -181,10 +237,82 @@ class IslandsWindow(QWidget):
 
     def _place(self):
         geo = self.screen_.geometry()
-        self.setGeometry(geo.x(), geo.y() + geo.height() - RESERVE, geo.width(), RESERVE)
-        if self.appbar is not None:
+        res = self.m.reserve
+        drop = round(self._hidden_k * (res - STRIP)) if self.autohide else 0
+        self.setGeometry(geo.x(), geo.y() + geo.height() - res + drop, geo.width(), res)
+        if self.appbar is not None and not self.autohide:
             self.appbar.place()
         self._relayout()
+
+    # ------------------------------------------------------------ tampilan (pengaturan)
+    def set_look(self, size: str, align: str, autohide: bool, seconds: bool):
+        """Ukuran, posisi ikon, sembunyi otomatis, dan jam detik; berlaku langsung."""
+        m = SIZES.get(size, _M)
+        if m != self.m:
+            self.m = m
+            self._sharp.clear()
+        self.align = align
+        if seconds != self.seconds:
+            self.seconds = seconds
+            self._clock.setInterval(1000 if seconds else 15_000)
+        if autohide != self.autohide:
+            self.autohide = autohide
+            self._anim.stop()
+            self._hidden_k = 0.0
+            self._inside_at = time.monotonic()
+            if autohide:
+                if self.appbar is not None:
+                    self.appbar.remove()          # tidak memesan ruang: jendela memakai layar penuh
+                self._ah_timer.start()
+            else:
+                self._ah_timer.stop()
+                if self.appbar is not None:
+                    self.appbar.register()
+        self._place()
+
+    @property
+    def hidden(self) -> bool:
+        return self.autohide and self._hidden_k >= 0.999
+
+    def _set_hidden_k(self, k):
+        self._hidden_k = float(k)
+        self._place()
+
+    def _slide(self, hide: bool):
+        target = 1.0 if hide else 0.0
+        if self._anim.state() == QVariantAnimation.Running and self._anim.endValue() == target:
+            return
+        if self._hidden_k == target:
+            return
+        self._anim.stop()
+        self._anim.setStartValue(self._hidden_k)
+        self._anim.setEndValue(target)
+        self._anim.start()
+
+    def _cursor_inside(self, pos: QPoint) -> bool:
+        if self.layout_ is None:
+            return False
+        local = self.mapFromGlobal(pos)
+        return any(r.adjusted(-6, -6, 6, 6).contains(local)
+                   for r in (self.layout_.left, self.layout_.center, self.layout_.right))
+
+    def _autohide_tick(self, now: float | None = None, pos: QPoint | None = None):
+        """Sembunyi otomatis: muncul saat kursor di tepi bawah monitor ini, turun lagi
+        HIDE_AFTER_S setelah kursor pergi (kecuali menu, pratinjau, atau Menu Mulai terbuka)."""
+        if not self.autohide:
+            return
+        now = time.monotonic() if now is None else now
+        pos = QCursor.pos() if pos is None else pos
+        geo = self.screen_.geometry()
+        at_edge = geo.left() <= pos.x() <= geo.right() and geo.bottom() - 1 <= pos.y() <= geo.bottom() + 1
+        busy = (self._cursor_inside(pos) or self.hold() or self.preview is not None
+                or QApplication.activePopupWidget() is not None)
+        if busy or (at_edge and self._hidden_k > 0):
+            self._inside_at = now
+        if at_edge and self._hidden_k > 0:
+            self._slide(False)
+        elif not busy and now - self._inside_at > HIDE_AFTER_S:
+            self._slide(True)
 
     def _on_fullscreen(self, on: bool):
         self.setVisible(not on)
@@ -228,6 +356,11 @@ class IslandsWindow(QWidget):
         menunggu shell. Ikon dari exe tujuan, atau dari .lnk lewat shell (tanpa panah)."""
         if entry.key in self._icons:
             return self._icons[entry.key]
+        custom = self.custom.image(entry.key) if self.custom is not None else None
+        if custom is not None:
+            pm = QPixmap.fromImage(custom)
+            self._icons[entry.key] = pm
+            return pm
         path = (entry.pin.target if entry.pin else "") or entry.exe or (entry.pin.path if entry.pin else "")
         img = self._loader.get(path) if path else None
         if img is ...:
@@ -245,25 +378,54 @@ class IslandsWindow(QWidget):
         self._icons[entry.key] = pm
         return pm
 
+    def sharp_icon(self, entry: AppEntry, logical: float) -> QPixmap:
+        """Ikon jadi, diperkecil sekali tepat ke ukuran piksel layar (lihat sharp.py)."""
+        dpr = self.devicePixelRatioF()
+        key = (entry.key, pixel_size(logical, dpr))
+        pm = self._sharp.get(key)
+        if pm is None:
+            src = self.icon_for(entry)
+            pm = sharp_pixmap(src, logical, dpr)
+            if entry.key in self._icons:              # ikon huruf sementara tidak disimpan
+                self._sharp[key] = pm
+        return pm
+
+    def forget_icon(self, key: str | None = None):
+        """Ikon pilihan berubah: muat ulang (semua, atau satu aplikasi)."""
+        if key is None:
+            self._icons.clear()
+            self._sharp.clear()
+        else:
+            self._icons.pop(key, None)
+            for k in [k for k in self._sharp if k[0] == key]:
+                del self._sharp[k]
+        self.update()
+
     def _icon_ready(self, path: str):
         if path in self._waiting:
             self._waiting.discard(path)
             self.update()
 
     # ------------------------------------------------------------ geometri
+    def _clock_width(self) -> int:
+        fm = QFontMetrics(font(10 * self.m.font, bold=True))
+        return fm.horizontalAdvance("00.00.00" if self.seconds else "00.00") + 8
+
     def _right_width(self) -> int:
-        fm = QFontMetrics(font(10, bold=True))
-        clock = fm.horizontalAdvance("00.00") + 8
-        fm2 = QFontMetrics(font(9))
+        fm2 = QFontMetrics(font(9 * self.m.font))
         batt = fm2.horizontalAdvance("100%") + 6 if self.status.get("battery") else 0
         icons = 22 * (3 if self.status.get("vpn") else 2)
-        return PAD * 2 + 26 + 8 + icons + batt + 10 + clock
+        return PAD * 2 + 26 + 8 + icons + batt + 10 + self._clock_width()
 
     def _relayout(self):
-        self.layout_ = compute_layout(self.width(), len(self.entries), self._right_width())
-        region = QRegion()
-        for r in (self.layout_.left, self.layout_.center, self.layout_.right):
-            region = region.united(QRegion(r, QRegion.Rectangle))
+        self.layout_ = compute_layout(self.width(), len(self.entries), self._right_width(), self.m,
+                                      self.align)
+        if self.autohide and self._hidden_k >= 0.999:
+            region = QRegion(QRect(0, 0, self.width(), STRIP))   # garis pemicu di tepi bawah
+        else:
+            region = QRegion()
+            for r in (self.layout_.left, self.layout_.center, self.layout_.right):
+                region = region.united(QRegion(r, QRegion.Rectangle))
         self.setMask(region)
         self.update()
 
@@ -271,8 +433,7 @@ class IslandsWindow(QWidget):
         r = self.layout_.right
         caret = QRect(r.x() + PAD, r.y(), 26, r.height())
         status = QRect(caret.right() + 8, r.y(), r.width() - PAD * 2 - 26 - 8 - 0, r.height())
-        fm = QFontMetrics(font(10, bold=True))
-        clock_w = fm.horizontalAdvance("00.00") + 8
+        clock_w = self._clock_width()
         clock = QRect(r.right() - PAD - clock_w + 1, r.y(), clock_w, r.height())
         status.setRight(clock.left() - 10)
         return caret, status, clock
@@ -282,7 +443,7 @@ class IslandsWindow(QWidget):
             return None
         lay = self.layout_
         if lay.left.contains(pos):
-            return ("start", 0) if pos.x() < lay.left.x() + PAD + 43 else ("search", 0)
+            return ("start", 0) if pos.x() < lay.left.x() + PAD + self.m.btn + 3 else ("search", 0)
         for i, slot in enumerate(lay.slots):
             if slot.contains(pos):
                 return ("app", i)
@@ -330,6 +491,8 @@ class IslandsWindow(QWidget):
                 m.addAction("Menu Start Windows", lambda: self.api.press(winapi.VK_LWIN))
                 m.addAction("Cari di Windows (Win+S)", lambda: self.api.press(winapi.VK_LWIN, winapi.KEY_S))
                 m.popup(e.globalPosition().toPoint())
+            elif kind in ("caret", "status", "clock"):
+                self.settings_requested.emit(e.globalPosition().toPoint())
             return
         if e.button() == Qt.MiddleButton and kind == "app":
             self._launch(self.entries[i])
@@ -368,7 +531,18 @@ class IslandsWindow(QWidget):
         return self.mapToGlobal(caret.center())
 
     def start_anchor(self) -> QPoint:
-        return self.mapToGlobal(self.layout_.left.topLeft())
+        """Titik jangkar Menu Mulai, dihitung dari posisi pulau saat TAMPIL (juga saat pulau
+        sedang tersembunyi otomatis dan baru akan naik)."""
+        p = self.mapToGlobal(self.layout_.left.topLeft())
+        if self.autohide:
+            p.setY(p.y() - round(self._hidden_k * (self.m.reserve - STRIP)))
+        return p
+
+    def reveal(self):
+        """Naikkan pulau yang tersembunyi otomatis (mis. Menu Mulai dibuka lewat tombol Win)."""
+        if self.autohide:
+            self._inside_at = time.monotonic()
+            self._slide(False)
 
     def is_primary(self) -> bool:
         return self.screen_ is QGuiApplication.primaryScreen()
@@ -414,6 +588,11 @@ class IslandsWindow(QWidget):
             m.addAction("Lepas sematan", lambda: (self.pins.unpin(entry.key), self.refresh(force=True)))
         elif entry.exe:
             m.addAction("Sematkan", lambda: (self.pins.pin(entry.exe, entry.name), self.refresh(force=True)))
+        if not entry.key.startswith("hwnd:"):
+            m.addSeparator()
+            m.addAction("Ganti ikon…", lambda: self.icon_change_requested.emit(entry.key, entry.name))
+            reset = m.addAction("Kembalikan ikon asli", lambda: self.icon_reset_requested.emit(entry.key))
+            reset.setEnabled(self.custom is not None and self.custom.has(entry.key))
         if entry.windows:
             m.addSeparator()
             label = "Tutup jendela" if len(entry.windows) == 1 else f"Tutup {len(entry.windows)} jendela"
@@ -462,6 +641,12 @@ class IslandsWindow(QWidget):
         if self.layout_ is None:
             return
         p = QPainter(self)
+        if self.hidden:
+            # Tersembunyi: hanya garis pemicu. Alfa 1 (hampir tak terlihat) supaya Windows
+            # tetap mengirim gerakan mouse ke jendela berlapis ini.
+            p.fillRect(QRect(0, 0, self.width(), STRIP), QColor(0, 0, 0, 1))
+            p.end()
+            return
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         lay = self.layout_
@@ -484,41 +669,45 @@ class IslandsWindow(QWidget):
             p.drawRoundedRect(rect, 12, 12)
 
     def _paint_left(self, p: QPainter, r: QRect):
-        start = QRectF(r.x() + PAD, r.y() + 7, 40, 40)
-        search = QRectF(start.right() + 6, r.y() + 7, 40, 40)
+        b = self.m.btn
+        k = b / 40
+        top = r.y() + (r.height() - b) / 2
+        start = QRectF(r.x() + PAD, top, b, b)
+        search = QRectF(start.right() + 6, top, b, b)
         self._hover_bg(p, start, "start")
         self._hover_bg(p, search, "search")
         # Mulai: cincin bergradasi
         c = start.center()
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#6f7dff"))
-        p.drawEllipse(c, 11, 11)
+        p.drawEllipse(c, 11 * k, 11 * k)
         p.setBrush(QColor(22, 24, 36))
-        p.drawEllipse(c, 6.5, 6.5)
+        p.drawEllipse(c, 6.5 * k, 6.5 * k)
         p.setBrush(FG)
-        p.drawEllipse(c, 2.8, 2.8)
+        p.drawEllipse(c, 2.8 * k, 2.8 * k)
         # Cari: kaca pembesar
         pen = p.pen()
-        p.setPen(QPen(FG, 2.2, Qt.SolidLine, Qt.RoundCap))
+        p.setPen(QPen(FG, 2.2 * k, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
         sc = search.center()
-        p.drawEllipse(sc + QPoint(-2, -2), 7, 7)
-        p.drawLine(sc + QPoint(3, 3), sc + QPoint(8, 8))
+        p.drawEllipse(sc + QPointF(-2, -2) * k, 7 * k, 7 * k)
+        p.drawLine(sc + QPointF(3, 3) * k, sc + QPointF(8, 8) * k)
         p.setPen(pen)
 
     def _paint_app(self, p: QPainter, i: int, slot: QRect):
         entry = self.entries[i]
-        size = min(ICON, slot.width() - 8)
+        size = min(self.m.icon, slot.width() - 8)
         hovered = self.hover == ("app", i)
         if hovered:
             size = round(size * 1.12)
-        rect = QRectF(slot.center().x() - size / 2, slot.y() + (ISLAND_H - size) / 2 - 3, size, size)
+        rect = QRectF(slot.center().x() - size / 2, slot.y() + (self.m.h - size) / 2 - 3, size, size)
         active = any(w.hwnd == self.fg for w in entry.windows)
         if active:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(255, 255, 255, 22))
             p.drawRoundedRect(QRectF(slot).adjusted(3, 5, -3, -5), 10, 10)
-        p.drawPixmap(rect.toRect(), self.icon_for(entry))
+        pm = self.sharp_icon(entry, size)
+        p.drawPixmap(rect.topLeft(), pm)   # ukuran piksel sudah tepat: tanpa skala lagi
         if entry.windows:
             n = len(entry.windows)
             w = 14 if n > 1 else 5
@@ -532,7 +721,7 @@ class IslandsWindow(QWidget):
         self._hover_bg(p, QRectF(status).adjusted(-4, 9, 4, -9), "status")
         self._hover_bg(p, QRectF(clock).adjusted(-4, 9, 4, -9), "clock")
         p.setPen(FG if not self.peeking else QColor("#8fd0ff"))
-        p.setFont(font(11, bold=True))
+        p.setFont(font(11 * self.m.font, bold=True))
         p.drawText(QRectF(caret), Qt.AlignCenter, "⌄" if self.peeking else "⌃")
         x = status.x()
         cy = status.center().y()
@@ -548,17 +737,19 @@ class IslandsWindow(QWidget):
         b = st.get("battery")
         if b:
             p.setPen(QColor("#5fe39a") if b[0] else FG)
-            p.setFont(font(9))
+            p.setFont(font(9 * self.m.font))
             p.drawText(QRectF(x, status.y(), 60, status.height()), Qt.AlignLeft | Qt.AlignVCenter,
                        f"{b[1]}%")
         now = datetime.now()
         p.setPen(FG)
-        p.setFont(font(10, bold=True))
-        p.drawText(QRectF(clock.x(), clock.y() + 8, clock.width(), 20), Qt.AlignCenter, format_clock(now))
+        h, f = clock.height(), self.m.font
+        p.setFont(font(10 * f, bold=True))
+        p.drawText(QRectF(clock.x() - 4, clock.y() + h * 0.33 - 10 * f, clock.width() + 8, 20 * f),
+                   Qt.AlignCenter, format_clock(now, self.seconds))
         p.setPen(FG_DIM)
-        p.setFont(font(7.5))
-        p.drawText(QRectF(clock.x() - 6, clock.y() + 27, clock.width() + 12, 16), Qt.AlignCenter,
-                   f"{now.day}/{now.month}")
+        p.setFont(font(7.5 * f))
+        p.drawText(QRectF(clock.x() - 6, clock.y() + h * 0.65 - 8 * f, clock.width() + 12, 16 * f),
+                   Qt.AlignCenter, f"{now.day}/{now.month}")
 
     def _paint_speaker(self, p: QPainter, r: QRectF):
         p.save()

@@ -32,12 +32,23 @@ class UpdateInfo:
     sha: str
 
 
+def allowed_tag(tag: str, current: str) -> Version | None:
+    """Versi tag yang boleh dipasang di atas `current`.
+
+    Instalasi resmi hanya menerima tag rilis vX.Y.Z. Instalasi pratinjau juga menerima tag
+    pratinjau vX.Y.Z-pratinjau.N. Keduanya wajib bertanda tangan (diperiksa di prepare)."""
+    cur = Version.parse_installed(current) if current else None
+    if cur is not None and cur.is_preview:
+        return Version.parse_installed(tag)
+    return Version.parse_tag(tag)
+
+
 def check(remote: str, current: str, bad: set[str]) -> UpdateInfo | None:
-    """Tag rilis tertinggi yang lebih baru dari `current` dan tidak ditandai buruk."""
+    """Tag tertinggi yang boleh dipasang, lebih baru dari `current`, dan tidak ditandai buruk."""
     cur = Version.parse_installed(current) if current else None
     best: tuple[Version, str, str] | None = None
     for tag, sha in fetch.list_release_tags(remote).items():
-        v = Version.parse_tag(tag)
+        v = allowed_tag(tag, current)
         if v is None or tag in bad or (cur is not None and v <= cur):
             continue
         if best is None or v > best[0]:
@@ -59,9 +70,9 @@ def find_runtime(layout: Layout, runtime_id: str) -> Path | None:
 def prepare(layout: Layout, remote: str, info: UpdateInfo, current: str,
             keys: list[bytes], require_runtime: bool = True) -> Path:
     """Ambil dan verifikasi `info`, salin ke versions/<tag>, lalu tulis penunjuk pending."""
-    new_v, cur_v = Version.parse_tag(info.tag), Version.parse_installed(current)
+    new_v, cur_v = allowed_tag(info.tag, current), Version.parse_installed(current)
     if new_v is None:
-        raise UpdateError(f"nama tag bukan rilis: {info.tag}")
+        raise UpdateError(f"nama tag bukan rilis (atau pratinjau di instalasi resmi): {info.tag}")
     if cur_v is not None and new_v <= cur_v:
         raise UpdateError(f"{info.tag} tidak lebih baru dari {current}; downgrade ditolak")
     if info.tag in layout.read_bad():

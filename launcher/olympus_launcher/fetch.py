@@ -27,7 +27,8 @@ class FetchError(Exception):
 
 
 def list_release_tags(remote: str) -> dict[str, str]:
-    """Semua ref `refs/tags/vX.Y.Z` di remote: {nama_tag: sha_objek_ref}."""
+    """Semua ref `refs/tags/vX.Y.Z` dan `refs/tags/vX.Y.Z-pratinjau.N` di remote:
+    {nama_tag: sha_objek_ref}. Pemanggil memilih jenis yang boleh dipakai."""
     client, path = get_transport_and_path(remote)
     try:
         result = client.get_refs(path)
@@ -39,7 +40,7 @@ def list_release_tags(remote: str) -> dict[str, str]:
         if not name.startswith(b"refs/tags/") or name.endswith(b"^{}"):
             continue
         tag = name[len(b"refs/tags/"):].decode("utf-8", errors="replace")
-        if Version.parse_tag(tag) is not None and sha:
+        if Version.parse_installed(tag) is not None and sha:   # rilis dan pratinjau bertanda tangan
             tags[tag] = sha.decode()
     return tags
 

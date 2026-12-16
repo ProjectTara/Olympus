@@ -14,7 +14,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView,
                                QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
@@ -22,10 +22,13 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView,
 from .. import background
 from . import apps, iconloader, winapi
 from .islands import letter_icon
+from .model import app_key
+from .sharp import sharp_pixmap
 
 log = logging.getLogger("olympus.shell.start")
 
 SIZE = (600, 540)
+ICON_PX = 36
 REFRESH_AFTER_S = 600
 STYLE = """
 QWidget { color: #f2f2f7; font-size: 10pt; }
@@ -98,7 +101,7 @@ class AppCatalog(QObject):
 
 
 class StartPanel(QWidget):
-    def __init__(self, catalog: AppCatalog, api=winapi, launcher=None, loader=None):
+    def __init__(self, catalog: AppCatalog, api=winapi, launcher=None, loader=None, custom=None):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                          | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -109,6 +112,7 @@ class StartPanel(QWidget):
         # Membuka aplikasi lewat shell bisa tertahan (path jaringan): selalu di thread latar.
         self.launcher = launcher or (lambda it: background.run(apps.launch, it, what=f"buka {it.name}"))
         self._icons: dict[str, QIcon] = {}
+        self.custom = custom                 # ikon pilihan pengguna (CustomIcons)
         self._letters: dict[str, QIcon] = {}
         self._rows: dict[str, QListWidgetItem] = {}
         self._pending: dict[str, list[apps.AppItem]] = {}   # sumber ikon -> item yang menunggu
@@ -123,7 +127,7 @@ class StartPanel(QWidget):
         self.search.returnPressed.connect(self.launch_selected)
         self.list = QListWidget()
         self.list.setViewMode(QListView.IconMode)
-        self.list.setIconSize(QSize(36, 36))
+        self.list.setIconSize(QSize(ICON_PX, ICON_PX))
         self.list.setGridSize(QSize(104, 88))
         self.list.setResizeMode(QListView.Adjust)
         self.list.setMovement(QListView.Static)
@@ -254,15 +258,31 @@ class StartPanel(QWidget):
         dulu. Panel tidak pernah menunggu shell Windows."""
         if item.key in self._icons:
             return self._icons[item.key]
+        if self.custom is not None:
+            mine = self.custom.image_for_app(app_key(item.launch), item.name)
+            if mine is not None:
+                icon = self._sharp(mine)
+                self._icons[item.key] = icon
+                return icon
         src = self.icon_source(item)
         img = self.loader.get(src) if src else None
         if img is ...:
             self.loader.request(src)
             self._pending.setdefault(src, []).append(item)
             return self._letter(item)
-        icon = QIcon(QPixmap.fromImage(img)) if img is not None else self._letter(item)
+        icon = self._sharp(img) if img is not None else self._letter(item)
         self._icons[item.key] = icon
         return icon
+
+    def _sharp(self, img) -> QIcon:
+        """Diperkecil sekali tepat ke ukuran ikon daftar (tidak pecah, lihat sharp.py)."""
+        return QIcon(sharp_pixmap(img, ICON_PX, self.devicePixelRatioF()))
+
+    def forget_icons(self):
+        """Ikon pilihan berubah: bangun ulang ikon daftar."""
+        self._icons.clear()
+        if self.isVisible():
+            self.refresh_list()
 
     def _icon_ready(self, src: str):
         for item in self._pending.pop(src, []):
