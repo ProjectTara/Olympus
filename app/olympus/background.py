@@ -38,6 +38,9 @@ class _Relay(QObject):
     def _call(self, callback, value):
         try:
             callback(value)
+        except RuntimeError as e:
+            if "already deleted" not in str(e):     # jendelanya sudah ditutup: abaikan hasilnya
+                log.exception("callback pekerjaan latar gagal")
         except Exception:
             log.exception("callback pekerjaan latar gagal")
 

@@ -501,6 +501,7 @@ def test_slow_windows_never_blocks_gui_thread(islands, monkeypatch, tmp_path):
     from olympus.shell.startmenu import AppCatalog, StartPanel
     from olympus.sysinfo import info
     w, api, app = islands
+    assert background.wait()          # pembacaan status saat start() selesai dulu
 
     def slow(value=None):
         def f(*_a, **_k):

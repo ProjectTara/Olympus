@@ -15,6 +15,7 @@ klik di celah antar pulau tembus ke desktop.
 """
 from __future__ import annotations
 
+import itertools
 import logging
 from dataclasses import dataclass
 from datetime import datetime
@@ -47,6 +48,7 @@ HOTKEY_ID = 0x0B1
 BG = QColor(22, 24, 36, 235)
 STRIP = 2              # sisa pulau yang tersembunyi otomatis: garis 2 px di tepi bawah
 HIDE_AFTER_S = 0.7     # kursor meninggalkan pulau selama ini: turun lagi
+_SERIAL = itertools.count(1)
 
 
 @dataclass(frozen=True)
@@ -187,6 +189,7 @@ class IslandsWindow(QWidget):
         self._loader.ready.connect(self._icon_ready)
         self._waiting: set[str] = set()
         self._sig = None
+        self._status_key = f"status-pulau-{next(_SERIAL)}"   # unik (id() bisa dipakai ulang)
         self.appbar = None
         self.preview = None
         self._taskbar_created = winapi.register_window_message("TaskbarCreated") if winapi.IS_WINDOWS else -1
@@ -343,7 +346,7 @@ class IslandsWindow(QWidget):
     def refresh_status(self):
         # IP/VPN/baterai dibaca di thread latar (socket dan psutil bisa lambat saat jaringan
         # berganti). Tidak ditumpuk: pembacaan berikutnya menunggu yang sebelumnya selesai.
-        background.run(read_status, done=self._status_ready, key=f"status-pulau-{id(self)}",
+        background.run(read_status, done=self._status_ready, key=self._status_key,
                        what="status pulau")
 
     def _status_ready(self, status):
