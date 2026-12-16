@@ -3,7 +3,7 @@
 Tanpa opsi ini, menekan Win membuka Start Windows, dan Start Windows selalu
 memunculkan taskbar asli (lalu disembunyikan lagi dalam 1 detik: terlihat berkedip).
 
-Cara kerja: hook keyboard tingkat rendah (WH_KEYBOARD_LL) di thread GUI.
+Cara kerja: hook keyboard tingkat rendah (WH_KEYBOARD_LL) di thread khusus (bukan thread GUI).
   - Win ditekan lalu dilepas TANPA tombol lain di antaranya = "ketukan Win".
   - Sebelum pelepasan Win diteruskan, kirim tombol semu vk 0xE8 (tidak dipakai
     Windows). Windows menganggap Win dipakai sebagai kombinasi, jadi Start tidak
@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 import sys
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, Signal
 
 log = logging.getLogger("olympus.shell.winkey")
 
@@ -59,13 +59,20 @@ class WinTapDetector:
 
 
 class WinKeyHook(QObject):
+    """Hook berjalan di thread sendiri dengan antrean pesan sendiri.
+
+    Hook keyboard tingkat rendah dipanggil Windows untuk SETIAP ketikan di seluruh sistem,
+    dan menunggu thread pemasangnya. Kalau dipasang di thread GUI, setiap kali Olympus sibuk
+    (memuat ikon, membuka panel) seluruh keyboard ikut tersendat. Thread khusus ini hanya
+    melayani hook, jadi ketikan tidak pernah menunggu Olympus."""
     tapped = Signal()
 
     def __init__(self):
         super().__init__()
         self.detector = WinTapDetector()
         self._hook = None
-        self._proc = None
+        self._thread = None
+        self._tid = 0
 
     @property
     def installed(self) -> bool:
@@ -74,10 +81,23 @@ class WinKeyHook(QObject):
     def install(self) -> bool:
         if self._hook is not None or sys.platform != "win32":
             return self._hook is not None
+        import threading
+        self._ready = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="olympus-tombol-win", daemon=True)
+        self._thread.start()
+        self._ready.wait(3)
+        if self._hook is None:
+            log.warning("hook tombol Win ditolak Windows")
+            return False
+        log.info("tombol Win membuka Menu Mulai Olympus")
+        return True
+
+    def _loop(self):
         import ctypes
         from ctypes import wintypes as wt
 
-        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
         class KBDLLHOOKSTRUCT(ctypes.Structure):
             _fields_ = [("vkCode", wt.DWORD), ("scanCode", wt.DWORD), ("flags", wt.DWORD),
@@ -85,13 +105,14 @@ class WinKeyHook(QObject):
 
         LRESULT = ctypes.c_ssize_t
         HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wt.WPARAM, wt.LPARAM)
-        call_next = ctypes.WINFUNCTYPE(LRESULT, wt.HHOOK, ctypes.c_int, wt.WPARAM, wt.LPARAM)(
-            ("CallNextHookEx", user32))
-        set_hook = ctypes.WINFUNCTYPE(wt.HHOOK, ctypes.c_int, HOOKPROC, wt.HINSTANCE, wt.DWORD)(
-            ("SetWindowsHookExW", user32))
-        keybd = ctypes.WINFUNCTYPE(None, wt.BYTE, wt.BYTE, wt.DWORD, ctypes.c_size_t)(
-            ("keybd_event", user32))
-        module = ctypes.WINFUNCTYPE(wt.HMODULE, wt.LPCWSTR)(("GetModuleHandleW", kernel32))
+        fn = lambda dll, name, res, *a: ctypes.WINFUNCTYPE(res, *a)((name, dll))
+        call_next = fn(user32, "CallNextHookEx", LRESULT, wt.HHOOK, ctypes.c_int, wt.WPARAM, wt.LPARAM)
+        set_hook = fn(user32, "SetWindowsHookExW", wt.HHOOK, ctypes.c_int, HOOKPROC, wt.HINSTANCE, wt.DWORD)
+        unhook = fn(user32, "UnhookWindowsHookEx", wt.BOOL, wt.HHOOK)
+        keybd = fn(user32, "keybd_event", None, wt.BYTE, wt.BYTE, wt.DWORD, ctypes.c_size_t)
+        get_msg = fn(user32, "GetMessageW", wt.BOOL, ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT)
+        module = fn(kernel32, "GetModuleHandleW", wt.HMODULE, wt.LPCWSTR)
+        self._tid = fn(kernel32, "GetCurrentThreadId", wt.DWORD)()
 
         def proc(code, wparam, lparam):
             try:
@@ -101,26 +122,31 @@ class WinKeyHook(QObject):
                     if self.detector.feed(k.vkCode, down, bool(k.flags & LLKHF_INJECTED)):
                         keybd(VK_MASK, 0, 0, 0)       # tombol semu: Start Windows tidak terbuka
                         keybd(VK_MASK, 0, 2, 0)
-                        QTimer.singleShot(0, self.tapped.emit)
+                        self.tapped.emit()             # antar-thread: diantrekan ke thread GUI
             except Exception:   # hook tidak boleh pernah melempar
                 log.exception("hook tombol Win")
             return call_next(None, code, wparam, lparam)
 
-        self._unhook = ctypes.WINFUNCTYPE(wt.BOOL, wt.HHOOK)(("UnhookWindowsHookEx", user32))
-        self._proc = HOOKPROC(proc)
-        _KEEPALIVE.append(self._proc)
-        self._hook = set_hook(13, self._proc, module(None), 0)   # WH_KEYBOARD_LL
-        if not self._hook:
-            log.warning("hook tombol Win ditolak Windows (err %s)", ctypes.get_last_error())
-            self._hook = None
-            return False
-        log.info("tombol Win membuka Menu Mulai Olympus")
-        return True
+        cb = HOOKPROC(proc)
+        _KEEPALIVE.append(cb)
+        hook = set_hook(13, cb, module(None), 0)   # WH_KEYBOARD_LL
+        self._hook = hook or None
+        self._ready.set()
+        if not hook:
+            return
+        msg = wt.MSG()
+        while get_msg(ctypes.byref(msg), None, 0, 0) > 0:   # hook dilayani di dalam GetMessage
+            pass
+        unhook(hook)
 
     def uninstall(self):
         if self._hook is None:
             return
-        self._unhook(self._hook)
+        import ctypes
+        ctypes.windll.user32.PostThreadMessageW(self._tid, 0x0012, 0, 0)   # WM_QUIT
+        if self._thread is not None:
+            self._thread.join(2)
         self._hook = None
+        self._thread = None
         self.detector = WinTapDetector()
         log.info("hook tombol Win dilepas")

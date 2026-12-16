@@ -27,7 +27,7 @@ from ..notch import avoid
 from ..notch.clock import format_clock
 from ..notch.paint import FG, FG_DIM, font, paint_icon
 from ..sysinfo import info
-from . import shellicon, winapi
+from . import iconloader, winapi
 from .model import AppEntry, build_entries, click_action
 from .pins import PinStore
 
@@ -122,6 +122,9 @@ class IslandsWindow(QWidget):
         self.status = {"online": True, "vpn": False, "battery": None}
         self._icons: dict[str, QPixmap] = {}
         self._provider = QFileIconProvider()
+        self._loader = iconloader.shared()
+        self._loader.ready.connect(self._icon_ready)
+        self._waiting: set[str] = set()
         self._sig = None
         self.appbar = None
         self.preview = None
@@ -210,21 +213,32 @@ class IslandsWindow(QWidget):
         self._relayout()
 
     def icon_for(self, entry: AppEntry) -> QPixmap:
-        """Ikon tajam: diambil besar (ICON_SRC px) dari shell Windows lalu diperkecil halus,
-        supaya tidak pecah di layar 125%/150%. Ikon dari exe tujuan, atau dari .lnk lewat
-        shell (keduanya tanpa panah pintasan)."""
+        """Ikon tajam: diambil besar (ICON_SRC px) dari shell Windows di thread latar lalu
+        diperkecil halus, supaya tidak pecah di layar 125%/150% dan pulau tidak pernah
+        menunggu shell. Ikon dari exe tujuan, atau dari .lnk lewat shell (tanpa panah)."""
+        if entry.key in self._icons:
+            return self._icons[entry.key]
         path = (entry.pin.target if entry.pin else "") or entry.exe or (entry.pin.path if entry.pin else "")
-        if entry.key not in self._icons:
+        img = self._loader.get(path) if path else None
+        if img is ...:
+            self._loader.request(path)
+            self._waiting.add(path)
+            return letter_icon(entry.name)           # sementara; tidak disimpan
+        if img is not None:
+            pm = QPixmap.fromImage(img)
+        elif path and not path.startswith("\\\\") and not path.lower().endswith(".lnk"):
+            pm = self._provider.icon(QFileInfo(path)).pixmap(QSize(ICON_SRC, ICON_SRC))
+        else:
             pm = QPixmap()
-            img = shellicon.icon_image(path, ICON_SRC) if path else None
-            if img is not None:
-                pm = QPixmap.fromImage(img)
-            if pm.isNull() and path:
-                pm = self._provider.icon(QFileInfo(path)).pixmap(QSize(ICON_SRC, ICON_SRC))
-            if pm.isNull():
-                pm = letter_icon(entry.name)
-            self._icons[entry.key] = pm
-        return self._icons[entry.key]
+        if pm.isNull():
+            pm = letter_icon(entry.name)
+        self._icons[entry.key] = pm
+        return pm
+
+    def _icon_ready(self, path: str):
+        if path in self._waiting:
+            self._waiting.discard(path)
+            self.update()
 
     # ------------------------------------------------------------ geometri
     def _right_width(self) -> int:

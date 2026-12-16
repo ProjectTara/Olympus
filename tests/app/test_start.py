@@ -213,22 +213,42 @@ def test_bitmap_bytes_to_image(qapp_start):
 
 
 @pytest.mark.gui
-def test_start_panel_icons_load_lazily(qapp_start, tmp_path):
+def test_start_panel_icons_load_in_background(qapp_start, tmp_path):
+    import threading
+    import time
     from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QColor, QImage
+    from olympus.shell.iconloader import IconLoader
     from olympus.shell.startmenu import AppCatalog, StartPanel
     for i in range(30):
         (tmp_path / f"Aplikasi {i:02}.lnk").write_text("")
+    gate = threading.Event()
+    gui = threading.current_thread()
+    seen_threads = set()
+
+    def slow_load(src):                      # meniru shell Windows yang lambat
+        seen_threads.add(threading.current_thread() is gui)
+        gate.wait(5)
+        img = QImage(8, 8, QImage.Format_ARGB32)
+        img.fill(QColor("#ff8800"))
+        return None if src.endswith("29.lnk") else img
+
+    loader = IconLoader(load=slow_load)
     catalog = AppCatalog(shortcut_dirs=[tmp_path], store_loader=lambda: [])
-    panel = StartPanel(catalog, api=None, launcher=lambda a: None)
+    panel = StartPanel(catalog, api=None, launcher=lambda a: None, loader=loader)
+    t0 = time.monotonic()
     panel.open_at(QPoint(100, 900), qapp_start.primaryScreen())
-    assert panel.list.count() == 30 and len(panel._pending) == 30     # tampil dulu, ikon menyusul
-    left = panel.load_pending_icons(8)
-    assert left == 22
-    while panel.load_pending_icons():
-        pass
-    assert not panel._pending and len(panel._icons) == 30
+    assert time.monotonic() - t0 < 1.0                     # panel tidak menunggu ikon
+    assert panel.list.count() == 30 and len(panel._pending) == 30
+    gate.set()
+    deadline = time.monotonic() + 5
+    while panel._pending and time.monotonic() < deadline:
+        qapp_start.processEvents()
+        time.sleep(0.01)
+    assert not panel._pending and seen_threads == {False}  # semua dimuat di luar thread GUI
+    assert len(panel._icons) == 30
     assert all(not panel.list.item(i).icon().isNull() for i in range(30))
-    panel.search.setText("aplikasi 0")                               # sudah di cache: tanpa antrean
+    panel.search.setText("aplikasi 0")                      # sudah di cache: tanpa antrean
     assert panel.list.count() == 10 and not panel._pending
     panel.hide()
     panel.deleteLater()

@@ -5,6 +5,15 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+## [1.0.2] - 2026-12-16
+
+### Diperbaiki
+- Olympus (dan keyboard) bisa macet saat Menu Mulai dibuka: ikon diambil dari shell Windows
+  di thread GUI, dan hook tombol Win ikut menunggu thread itu sehingga setiap ketikan di
+  seluruh Windows tersendat. Ikon kini dimuat di thread latar (huruf tampil dulu), dan hook
+  tombol Win berjalan di thread sendiri.
+- `scripts/diag_ikon.py`: diagnosa ikon berbintik (mis. ChatGPT) di perangkat pengguna.
+
 ## [1.0.1] - 2026-12-15
 
 ### Ditambahkan

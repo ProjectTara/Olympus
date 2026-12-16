@@ -13,20 +13,19 @@ import logging
 import threading
 import time
 
-from PySide6.QtCore import QFileInfo, QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
-from PySide6.QtWidgets import (QFileIconProvider, QHBoxLayout, QLabel, QLineEdit, QListView,
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView,
                                QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
-from . import apps, shellicon, winapi
+from . import apps, iconloader, winapi
 from .islands import letter_icon
 
 log = logging.getLogger("olympus.shell.start")
 
 SIZE = (600, 540)
 REFRESH_AFTER_S = 600
-ICONS_PER_TICK = 8      # ikon dimuat per 10 ms; panel tetap responsif
 STYLE = """
 QWidget { color: #f2f2f7; font-size: 10pt; }
 QLineEdit { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.10);
@@ -95,7 +94,7 @@ class AppCatalog(QObject):
 
 
 class StartPanel(QWidget):
-    def __init__(self, catalog: AppCatalog, api=winapi, launcher=apps.launch):
+    def __init__(self, catalog: AppCatalog, api=winapi, launcher=apps.launch, loader=None):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                          | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -107,10 +106,9 @@ class StartPanel(QWidget):
         self._icons: dict[str, QIcon] = {}
         self._letters: dict[str, QIcon] = {}
         self._rows: dict[str, QListWidgetItem] = {}
-        self._pending: list[apps.AppItem] = []
-        self._icon_timer = QTimer(self, interval=10)
-        self._icon_timer.timeout.connect(self.load_pending_icons)
-        self._provider = QFileIconProvider()
+        self._pending: dict[str, list[apps.AppItem]] = {}   # sumber ikon -> item yang menunggu
+        self.loader = loader or iconloader.shared()
+        self.loader.ready.connect(self._icon_ready)
         self._opened_at = 0.0
         self._hidden_at = 0.0
 
@@ -242,27 +240,31 @@ class StartPanel(QWidget):
             super().keyPressEvent(e)
 
     # ------------------------------------------------------------ daftar
-    def cached_icon(self, item: apps.AppItem) -> QIcon | None:
-        return self._icons.get(item.key)
+    @staticmethod
+    def icon_source(item: apps.AppItem) -> str:
+        return item.launch if item.launch.startswith("shell:") else item.icon
 
-    def load_icon(self, item: apps.AppItem) -> QIcon:
-        """Ikon asli: exe tujuan pintasan (tanpa panah), atau ikon shell untuk aplikasi Store."""
+    def icon_for(self, item: apps.AppItem) -> QIcon:
+        """Ikon jadi dari cache; kalau belum ada, minta ke pemuat latar dan tampilkan huruf
+        dulu. Panel tidak pernah menunggu shell Windows."""
         if item.key in self._icons:
             return self._icons[item.key]
-        icon = QIcon()
-        # Ikon besar dari shell (aplikasi Store dan pintasan .lnk, tanpa panah pintasan),
-        # diperkecil halus oleh Qt: tajam di layar 125%/150%.
-        source = item.launch if item.launch.startswith("shell:AppsFolder") else item.icon
-        img = shellicon.icon_image(source, 96) if source else None
-        if img is not None:
-            icon = QIcon(QPixmap.fromImage(img))
-        elif item.icon:
-            target = QFileInfo(item.icon).symLinkTarget()
-            icon = self._provider.icon(QFileInfo(target or item.icon))
-        if icon.isNull() or not icon.availableSizes():
-            icon = self._letter(item)
+        src = self.icon_source(item)
+        img = self.loader.get(src) if src else None
+        if img is ...:
+            self.loader.request(src)
+            self._pending.setdefault(src, []).append(item)
+            return self._letter(item)
+        icon = QIcon(QPixmap.fromImage(img)) if img is not None else self._letter(item)
         self._icons[item.key] = icon
         return icon
+
+    def _icon_ready(self, src: str):
+        for item in self._pending.pop(src, []):
+            icon = self.icon_for(item)
+            row = self._rows.get(item.key)
+            if row is not None:
+                row.setIcon(icon)
 
     def _letter(self, item: apps.AppItem) -> QIcon:
         key = "huruf:" + item.name[:1].upper()
@@ -276,13 +278,9 @@ class StartPanel(QWidget):
         results = apps.search(self.catalog.items, self.search.text(), limit=0 if not self.search.text() else 60)
         self.list.clear()
         self._rows = {}
-        self._pending = []
+        self._pending = {}
         for it in results:
-            icon = self.cached_icon(it)
-            if icon is None:
-                icon = self._letter(it)
-                self._pending.append(it)
-            w = QListWidgetItem(icon, it.name)
+            w = QListWidgetItem(self.icon_for(it), it.name)
             w.setData(Qt.UserRole, it)
             w.setToolTip(it.name)
             self.list.addItem(w)
@@ -292,20 +290,6 @@ class StartPanel(QWidget):
         self.list.setCurrentRow(0 if q and self.list.count() else -1)
         self.count.setText(f"{len(results)} hasil untuk “{q}”" if q
                            else f"Semua aplikasi ({len(results)})")
-        if self._pending:
-            self._icon_timer.start()
-
-    def load_pending_icons(self, n: int = ICONS_PER_TICK) -> int:
-        """Muat n ikon berikutnya. Kembali: sisa antrean."""
-        batch, self._pending = self._pending[:n], self._pending[n:]
-        for it in batch:
-            icon = self.load_icon(it)
-            row = self._rows.get(it.key)
-            if row is not None:
-                row.setIcon(icon)
-        if not self._pending:
-            self._icon_timer.stop()
-        return len(self._pending)
 
     def launch_item(self, w: QListWidgetItem | None):
         if w is None:
