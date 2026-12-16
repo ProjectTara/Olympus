@@ -114,3 +114,18 @@ def test_runtime_lock_is_well_formed():
     assert rows and all(pat.match(l) for l in rows), [l for l in rows if not pat.match(l)]
     names = {l.split("==")[0] for l in rows}
     assert {"dulwich", "cryptography", "pyside6-essentials", "truststore", "winrt-runtime"} <= names
+
+
+def test_preview_build_must_match_commit_and_version():
+    rel = {"prerelease": True, "target_commitish": "abc123" * 6 + "abcd",
+           "name": "Olympus v1.1.0-pratinjau.57 (pratinjau)"}
+    sha = rel["target_commitish"]
+    assert release.preview_build(rel, sha, "v1.1.0") == "v1.1.0-pratinjau.57"
+    with pytest.raises(release.ReleaseError, match="bukan"):
+        release.preview_build(rel, "f" * 40, "v1.1.0")           # commit lain belum diuji
+    with pytest.raises(release.ReleaseError, match="preview.yml"):
+        release.preview_build(rel, sha, "v1.2.0")                # versi pratinjau belum dinaikkan
+    with pytest.raises(release.ReleaseError, match="nomor build"):
+        release.preview_build(dict(rel, name="Olympus v1.1.0 (pratinjau)"), sha, "v1.1.0")
+    with pytest.raises(release.ReleaseError, match="tidak ditemukan"):
+        release.preview_build({}, sha, "v1.1.0")

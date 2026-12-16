@@ -70,6 +70,7 @@ class PinStore:
                 self._legacy_cutoff = self.path.stat().st_mtime
         else:
             self.pins = self.import_windows_pins(import_from)
+            log.info("mengimpor %d pin dari taskbar Windows", len(self.pins))
             self.save()
         return self
 
@@ -81,7 +82,7 @@ class PinStore:
         for lnk in sorted(folder.glob("*.lnk")):
             target = self.resolve_lnk(str(lnk))
             pins.append(Pin(str(lnk), target, lnk.stem))
-        log.info("mengimpor %d pin dari taskbar Windows", len(pins))
+        log.debug("membaca %d pin dari taskbar Windows", len(pins))
         return pins
 
     def save(self):

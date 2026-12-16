@@ -35,6 +35,9 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       CHANNEL: ${{ inputs.channel }}
+      # Nama folder versi yang dipasang. Pratinjau: v1.1.0-pratinjau.<nomor run>, selalu lebih
+      # baru dari pratinjau sebelumnya dan lebih lama dari rilis resmi v1.1.0.
+      BUILD_ID: ${{ inputs.channel && format('{0}-{1}.{2}', inputs.version, inputs.channel, github.run_number) || inputs.version }}
       RELEASE_TAG: ${{ inputs.release_tag }}
       QT_QPA_PLATFORM: offscreen
     defaults:
@@ -56,8 +59,42 @@ jobs:
 
       - name: Susun folder instalasi + uji asap dengan Python embeddable
         run: |
-          python packaging/build_preview.py --version $env:VERSION --smoke
+          python packaging/build_preview.py --version $env:BUILD_ID --smoke
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Uji beban aplikasi asli (taskbar + tombol Win aktif, 45 detik, tanpa macet)
+        run: |
+          # Salinan folder build supaya config/log uji tidak ikut ke installer.
+          $dir = Join-Path $env:RUNNER_TEMP "olympus-beban"
+          Copy-Item build\Olympus $dir -Recurse
+          New-Item -ItemType Directory -Force "$dir\config" | Out-Null
+          '{"taskbar_aktif": true, "tombol_win_mulai": true, "monitor_taskbar": "semua", "sudah_lihat_petunjuk": true, "sudah_lihat_petunjuk_taskbar": true}' |
+            Set-Content -Encoding utf8 "$dir\config\settings.json"
+          # Platform Windows asli (bukan offscreen) dan batas macet ketat: 1 detik.
+          Remove-Item Env:QT_QPA_PLATFORM
+          $env:OLYMPUS_STALL_S = "1"
+          Start-Process "$dir\runtimes\base\pythonw.exe" -ArgumentList "`"$dir\boot.pyw`"" -WorkingDirectory $dir
+          Start-Sleep 45
+          New-Item -ItemType File -Force "$dir\state\quit-request" | Out-Null
+          foreach ($i in 1..30) {
+            if (-not (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) })) { break }
+            Start-Sleep 1
+          }
+          $log = "$dir\logs\olympus.log"
+          Get-Content $log -Tail 40
+          Write-Host "--- boot.log"; Get-Content "$dir\logs\boot.log" -Tail 10
+          Write-Host "--- crash.log"; Get-Content "$dir\logs\crash.log" -ErrorAction SilentlyContinue
+          $fail = $false
+          $health = Get-Content "$dir\state\health.json" | ConvertFrom-Json
+          if (-not $health.healthy) { Write-Host "GAGAL: tidak pernah dinyatakan sehat"; $fail = $true }
+          if (-not (Test-Path "$dir\state\heartbeat")) { Write-Host "GAGAL: heartbeat tidak ditulis"; $fail = $true }
+          foreach ($pat in "thread GUI tidak merespons", "galat tidak tertangkap", "Traceback") {
+            if (Select-String -Path $log -Pattern $pat -SimpleMatch -Quiet) { Write-Host "GAGAL: log berisi '$pat'"; $fail = $true }
+          }
+          if (Select-String -Path "$dir\logs\crash.log" -Pattern "Fatal Python error" -Quiet) { Write-Host "GAGAL: crash"; $fail = $true }
+          if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) }) { Write-Host "GAGAL: tidak keluar"; $fail = $true }
+          if ($fail) { exit 1 }
+          Write-Host "uji beban OK"
 
       - name: Kompilasi installer (Inno Setup)
         run: |
@@ -167,8 +204,9 @@ jobs:
           if ($env:PRERELEASE -eq "true") {
             gh release delete $env:RELEASE_TAG --cleanup-tag -y 2>$null
             $global:LASTEXITCODE = 0
+            # Judul memuat nomor build: release.py mencocokkannya dengan versi di laptop uji.
             gh release create $env:RELEASE_TAG $files --prerelease --target $env:GITHUB_SHA `
-              --title "Olympus $env:VERSION$label" --notes $env:NOTES
+              --title "Olympus $env:BUILD_ID$label" --notes $env:NOTES
           } else {
             # Rilis resmi: tag bertanda tangan sudah ada dan TIDAK boleh dibuat ulang oleh CI.
             gh release create $env:RELEASE_TAG $files --verify-tag --latest `

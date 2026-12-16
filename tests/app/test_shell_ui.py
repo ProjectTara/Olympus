@@ -263,7 +263,9 @@ def test_islands_clicks(islands):
                                         button, button, Qt.NoModifier))
 
     lay = w.layout_
-    click(lay.slots[0].center())                       # pin tidak berjalan: buka
+    click(lay.slots[0].center())                       # pin tidak berjalan: buka (thread latar)
+    from olympus import background
+    assert background.wait()
     assert api.calls[-1] == ("launch", "C:\\Windows\\explorer.exe")
     starts = []
     w.start_requested.connect(lambda anchor, screen: starts.append(screen))
@@ -488,3 +490,50 @@ def test_release_during_forced_peek_restores_users_autohide(tmp_path):
     assert api.autohide is False
     tb.release()                                 # keluar/crash-pulih saat cadangan aktif
     assert api.autohide is True and api.visible is True
+
+
+def test_slow_windows_never_blocks_gui_thread(islands, monkeypatch, tmp_path):
+    """Aturan anti-macet: shell/jaringan/proses luar yang lambat (2 detik) tidak boleh
+    menahan thread GUI. Setiap aksi harus kembali < 100 ms."""
+    import time
+    from PySide6.QtCore import QPoint
+    from olympus import background
+    from olympus.shell.startmenu import AppCatalog, StartPanel
+    from olympus.sysinfo import info
+    w, api, app = islands
+
+    def slow(value=None):
+        def f(*_a, **_k):
+            time.sleep(2)
+            return value
+        return f
+
+    def timed(fn):
+        t0 = time.perf_counter()
+        fn()
+        return time.perf_counter() - t0
+
+    monkeypatch.setattr(api, "launch", slow())
+    monkeypatch.setattr(info, "primary_ip", slow("10.0.0.5"))
+    monkeypatch.setattr(info, "interface_stats", slow({}))
+    monkeypatch.setattr(info, "battery", slow((True, 80)))
+    lay = w.layout_
+    assert timed(lambda: w._launch(w.entries[0])) < 0.1           # buka pin
+    assert timed(w.refresh_status) < 0.1                           # IP/VPN/baterai
+    assert timed(w.refresh_status) < 0.1                           # tidak ditumpuk
+
+    class Api:
+        power = staticmethod(slow(None))
+        sign_out = staticmethod(slow(None))
+
+    launched = []
+    panel = StartPanel(AppCatalog(shortcut_dirs=[tmp_path], store_loader=lambda: []), api=Api(),
+                       launcher=lambda it: background.run(slow(), what="uji"))
+    panel.open_at(QPoint(100, 900), app.primaryScreen())
+    panel.power_menu.actions()[1].trigger()                         # Mulai ulang
+    assert timed(panel.confirm_yes.click) < 0.1                     # shutdown.exe lambat
+    assert timed(panel._settings) < 0.1
+    assert background.wait(10)
+    assert w.status == {"online": True, "vpn": False, "battery": (True, 80)}
+    assert not panel.isVisible() and lay is not None and launched == []
+    panel.deleteLater()

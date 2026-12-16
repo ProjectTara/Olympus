@@ -52,7 +52,9 @@ def single_instance(home):
     return True
 MAX_ATTEMPTS = 2   # gagal sebanyak ini sebelum sehat = rollback
 MAX_LOOPS = 6      # batas restart beruntun dalam satu sesi boot
-_TAG_RE = re.compile(r"^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")
+# Rilis vX.Y.Z atau build pratinjau vX.Y.Z-pratinjau.N (sama dengan versioning.parse_installed).
+_TAG_RE = re.compile(r"^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})"
+                     r"(?:-pratinjau\.([1-9][0-9]{0,8}))?$")
 
 # Potongan kode untuk menjalankan modul dengan path tambahan. Python embeddable
 # mengabaikan PYTHONPATH (karena file ._pth), jadi path dipasang lewat -c.
@@ -62,8 +64,11 @@ _RUN_MODULE = ("import os,sys,runpy;"
 
 
 def _vkey(tag):
-    m = _TAG_RE.fullmatch(tag)
-    return tuple(int(x) for x in m.groups()) if m else None
+    m = _TAG_RE.fullmatch(tag or "")
+    if not m:
+        return None
+    a, b, c, pre = m.groups()
+    return (int(a), int(b), int(c), 0 if pre else 1, int(pre or 0))
 
 
 class Boot:

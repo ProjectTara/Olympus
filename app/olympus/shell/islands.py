@@ -23,6 +23,7 @@ from PySide6.QtCore import QFileInfo, QPoint, QRect, QRectF, QSize, Qt, QTimer, 
 from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from PySide6.QtWidgets import QFileIconProvider, QMenu, QToolTip, QWidget
 
+from .. import background
 from ..notch import avoid
 from ..notch.clock import format_clock
 from ..notch.paint import FG, FG_DIM, font, paint_icon
@@ -88,6 +89,13 @@ def letter_icon(name: str) -> QPixmap:
     p.drawText(QRectF(0, 0, s, s), Qt.AlignCenter, (name or "?")[:1].upper())
     p.end()
     return pm
+
+
+def read_status() -> dict:
+    """Dipanggil di thread latar."""
+    return {"online": info.primary_ip() is not None,
+            "vpn": bool(info.vpn_interfaces(info.interface_stats())),
+            "battery": info.battery()}
 
 
 def resolve_lnk(path: str) -> str:
@@ -204,13 +212,15 @@ class IslandsWindow(QWidget):
         self._relayout()
 
     def refresh_status(self):
-        try:
-            self.status = {"online": info.primary_ip() is not None,
-                           "vpn": bool(info.vpn_interfaces(info.interface_stats())),
-                           "battery": info.battery()}
-        except Exception:
-            log.exception("status gagal dibaca")
-        self._relayout()
+        # IP/VPN/baterai dibaca di thread latar (socket dan psutil bisa lambat saat jaringan
+        # berganti). Tidak ditumpuk: pembacaan berikutnya menunggu yang sebelumnya selesai.
+        background.run(read_status, done=self._status_ready, key=f"status-pulau-{id(self)}",
+                       what="status pulau")
+
+    def _status_ready(self, status):
+        if status != self.status:
+            self.status = status
+            self._relayout()
 
     def icon_for(self, entry: AppEntry) -> QPixmap:
         """Ikon tajam: diambil besar (ICON_SRC px) dari shell Windows di thread latar lalu
@@ -390,10 +400,8 @@ class IslandsWindow(QWidget):
     def _launch(self, entry: AppEntry):
         path = (entry.pin.path if entry.pin else "") or entry.exe
         if path:
-            try:
-                self.api.launch(path)
-            except OSError:
-                log.exception("gagal membuka %s", path)
+            # os.startfile bisa tertahan (pintasan ke drive jaringan): di thread latar.
+            background.run(self.api.launch, path, what=f"buka {path}")
 
     def _context_menu(self, entry: AppEntry, pos: QPoint):
         m = QMenu(self)

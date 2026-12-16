@@ -57,6 +57,15 @@ def test_check_picks_highest_and_skips_bad_and_older(source, key):
     assert update.check(source.url, "v1.10.0", set()) is None
 
 
+def test_check_from_preview_only_takes_newer_release(source, key):
+    for v in ("v1.0.2", "v1.1.0"):
+        source.commit(version_files(v))
+        source.release(v, key)
+    # pratinjau v1.1.0 terpasang: v1.0.2 bukan update, v1.1.0 resmi menggantikannya
+    assert update.check(source.url, "v1.1.0-pratinjau.7", set()).tag == "v1.1.0"
+    assert update.check(source.url, "v1.2.0-pratinjau.1", set()) is None
+
+
 def test_rejects_untrusted_signer(layout, source, other_key, trusted):
     source.commit(version_files("v1.1.0"))
     sha = source.release("v1.1.0", other_key)

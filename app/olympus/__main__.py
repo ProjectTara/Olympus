@@ -8,7 +8,7 @@ import sys
 from olympus_launcher import instance
 from olympus_launcher.state import Layout
 
-from . import APP_NAME, VERSION
+from . import APP_NAME, VERSION, diag
 from .config import Config
 from .log import setup_logging
 
@@ -16,6 +16,7 @@ from .log import setup_logging
 def main() -> int:
     layout = Layout().ensure()
     setup_logging(layout.logs)
+    diag.enable_crash_log(layout.logs)
     log = logging.getLogger("olympus")
     log.info("%s %s mulai (Python %s)", APP_NAME, VERSION, sys.version.split()[0])
     if not instance.claim():
@@ -34,11 +35,17 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setQuitOnLastWindowClosed(False)
+    # Macet dicatat + heartbeat untuk peluncur. Mulai saat event loop berjalan (persiapan
+    # jendela di bawah bukan macet). OLYMPUS_STALL_S: batas lebih ketat untuk uji beban CI.
+    watchdog = diag.StallWatchdog(layout.state,
+                                  stall_s=float(os.environ.get("OLYMPUS_STALL_S") or diag.STALL_S))
 
     notches = NotchManager(default_backend(), config, layout)
     notches.start()
     shell = ShellManager(config, layout)
     tray = TrayApp(app, layout, config, notches, shell)
+    tray.watchdog = watchdog
+    QTimer.singleShot(0, watchdog.start)
     shell.apply_config()
     smoke = bool(os.environ.get("OLYMPUS_SMOKE_TEST"))
     if not config.existed and not smoke:
@@ -52,6 +59,7 @@ def main() -> int:
         QTimer.singleShot(1000, lambda: app.exit(0))
 
     rc = app.exec()
+    watchdog.stop()
     shell.shutdown()          # selalu kembalikan taskbar asli sebelum keluar
     notches.shutdown()
     log.info("%s %s keluar dengan kode %s", APP_NAME, VERSION, rc)

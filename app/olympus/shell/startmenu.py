@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView,
                                QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
+from .. import background
 from . import apps, iconloader, winapi
 from .islands import letter_icon
 
@@ -73,8 +74,11 @@ class AppCatalog(QObject):
             threading.Thread(target=self._load_store, daemon=True).start()
 
     def refresh_if_old(self):
-        if time.monotonic() - self._loaded_at > REFRESH_AFTER_S:
-            self.refresh()
+        # Dipanggil saat panel dibuka: baca ulang di thread latar, panel memakai daftar lama dulu.
+        if time.monotonic() - self._loaded_at > REFRESH_AFTER_S and not self._loading:
+            self._loaded_at = time.monotonic()
+            self._loading = True
+            threading.Thread(target=self._load_store, daemon=True).start()
 
     def _load_store(self):
         try:
@@ -94,7 +98,7 @@ class AppCatalog(QObject):
 
 
 class StartPanel(QWidget):
-    def __init__(self, catalog: AppCatalog, api=winapi, launcher=apps.launch, loader=None):
+    def __init__(self, catalog: AppCatalog, api=winapi, launcher=None, loader=None):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                          | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -102,7 +106,8 @@ class StartPanel(QWidget):
         self.setStyleSheet(STYLE)
         self.catalog = catalog
         self.api = api
-        self.launcher = launcher
+        # Membuka aplikasi lewat shell bisa tertahan (path jaringan): selalu di thread latar.
+        self.launcher = launcher or (lambda it: background.run(apps.launch, it, what=f"buka {it.name}"))
         self._icons: dict[str, QIcon] = {}
         self._letters: dict[str, QIcon] = {}
         self._rows: dict[str, QListWidgetItem] = {}
@@ -328,11 +333,14 @@ class StartPanel(QWidget):
         action, self._pending_action = self._pending_action, None
         if action is None:
             return
-        try:
-            err = action()
-        except Exception as e:      # tombol Daya tidak boleh gagal diam-diam
-            log.exception("aksi daya gagal")
-            err = str(e)
+        # shutdown.exe bisa menunggu sampai 15 detik: jalankan di thread latar, panel tetap hidup.
+        self.confirm_text.setText("Mengirim perintah ke Windows…")
+        self.confirm_text.setStyleSheet("")
+        self.confirm_yes.hide()
+        background.run(action, done=self._power_done, what="aksi daya",
+                       failed=lambda e: self._power_done(str(e) or type(e).__name__))
+
+    def _power_done(self, err):
         if err:
             log.warning("aksi daya ditolak: %s", err)
             self.confirm_text.setText(f"Windows menolak perintah ini: {err}")

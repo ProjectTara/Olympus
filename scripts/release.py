@@ -90,6 +90,30 @@ def ci_verdict(runs: list[dict], required=REQUIRED_WORKFLOWS) -> tuple[bool, str
     return (not problems, "; ".join(problems) or "semua hijau")
 
 
+PREVIEW_TAG = "pratinjau"
+CHECKLIST = ROOT / "docs" / "UJI-PRATINJAU.md"
+
+
+def preview_build(rel: dict, commit: str, tag: str) -> str:
+    """Nama build pratinjau (mis. v1.1.0-pratinjau.57) yang dibuat dari `commit` untuk `tag`.
+
+    Rilis resmi hanya boleh dari commit yang SAMA dengan pratinjau yang sudah diuji tangan."""
+    if not rel or not rel.get("prerelease"):
+        raise ReleaseError("prerelease 'pratinjau' tidak ditemukan; tunggu workflow Installer pratinjau")
+    target = rel.get("target_commitish", "")
+    if target != commit:
+        raise ReleaseError(f"pratinjau dibuat dari commit {target[:12]}, bukan {commit[:12]}; "
+                           "tunggu pratinjau terbaru selesai lalu uji dulu")
+    m = re.search(r"\b(v\d+\.\d+\.\d+-pratinjau\.\d+)\b", rel.get("name") or "")
+    if not m:
+        raise ReleaseError(f"judul pratinjau tanpa nomor build: {rel.get('name')!r}")
+    build = m.group(1)
+    if build.split("-")[0] != tag:
+        raise ReleaseError(f"pratinjau terbaru adalah {build}, bukan untuk {tag}; "
+                           "ubah versi di .github/workflows/preview.yml")
+    return build
+
+
 def check_tag_object(raw: bytes, tag: str, commit: str, manifest: str, keys: list[bytes]) -> bytes:
     """Pemeriksaan yang sama dengan peluncur. Kembalikan kunci penanda tangan."""
     t = parse_tag(raw)
@@ -207,6 +231,18 @@ def release(tag: str, trial: bool) -> int:
     if not ok:
         raise ReleaseError(f"CI belum hijau: {detail}")
     print(detail)
+
+    step("Uji tangan versi pratinjau")
+    build = preview_build(github(f"releases/tags/{PREVIEW_TAG}"), commit, tag)
+    print(f"Pratinjau untuk commit ini: {build}")
+    if CHECKLIST.exists():
+        print(CHECKLIST.read_text(encoding="utf-8"))
+    typed = input("Ketik versi yang tampil di menu tray Olympus di laptop uji: ").strip()
+    if typed != build:
+        raise ReleaseError(f"laptop uji menjalankan {typed or '(kosong)'}, bukan {build}; "
+                           "pasang pratinjau terbaru lalu uji dulu")
+    if input("Semua poin daftar cek di atas lolos? Ketik ya: ").strip().lower() != "ya":
+        raise ReleaseError("daftar cek pratinjau belum lolos")
 
     step("Manifest dan tanda tangan")
     manifest = manifest_for(commit)

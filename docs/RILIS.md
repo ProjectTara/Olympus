@@ -49,13 +49,16 @@ git config user.email "email@anda"
 
 ## 3. Setiap rilis
 
-Claude menyiapkan commit rilis di `main` (CHANGELOG punya bagian `## [X.Y.Z]`). Lalu:
+Claude menyiapkan commit rilis di `main` (CHANGELOG punya bagian `## [X.Y.Z]`, dan versi di
+`.github/workflows/preview.yml` sama dengan versi yang akan dirilis). Setiap push ke `main`
+membuat build pratinjau `vX.Y.Z-pratinjau.N`. Pasang build itu di laptop dan jalankan
+[daftar cek pratinjau](UJI-PRATINJAU.md) dulu. Setelah semua lolos:
 
 ```powershell
 cd Olympus
 git pull
-& "$env:LOCALAPPDATA\Olympus\runtimes\base\python.exe" scripts\release.py v1.0.0 --coba
-& "$env:LOCALAPPDATA\Olympus\runtimes\base\python.exe" scripts\release.py v1.0.0
+& "$env:LOCALAPPDATA\Olympus\runtimes\base\python.exe" scripts\release.py v1.1.0 --coba
+& "$env:LOCALAPPDATA\Olympus\runtimes\base\python.exe" scripts\release.py v1.1.0
 ```
 
 `--coba` menjalankan semua pemeriksaan dan tanda tangan, lalu menghapus tag lagi tanpa push.
@@ -65,9 +68,11 @@ Tanpa `--coba`, skrip:
 2. memastikan versi lebih baru dari tag terakhir dan ada di CHANGELOG;
 3. memastikan kunci Git Anda termasuk kunci tepercaya;
 4. memastikan workflow **CI** dan **Installer pratinjau** hijau untuk commit itu;
-5. menghitung manifest SHA-256, lalu `git tag -s` (passphrase ditanya);
-6. memeriksa tag dengan kode yang sama persis dengan peluncur;
-7. push tag, menunggu workflow **Rilis**, dan memastikan installer benar-benar ada di GitHub Release.
+5. memastikan build pratinjau dibuat dari commit yang sama, meminta versi yang tampil di tray
+   laptop uji (harus sama persis), dan konfirmasi daftar cek;
+6. menghitung manifest SHA-256, lalu `git tag -s` (passphrase ditanya);
+7. memeriksa tag dengan kode yang sama persis dengan peluncur;
+8. push tag, menunggu workflow **Rilis**, dan memastikan installer benar-benar ada di GitHub Release.
 
 Workflow **Rilis** memeriksa tanda tangan sekali lagi sebelum membangun installer. CI tidak
 pernah membuat atau menandatangani tag.

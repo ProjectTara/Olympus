@@ -18,6 +18,7 @@ from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from .. import background
 from ..sysinfo import info
 from .clock import format_date
 from .paint import FG_DIM, font
@@ -25,6 +26,12 @@ from .paint import FG_DIM, font
 log = logging.getLogger("olympus.notch.strip")
 
 STRIP_H = 32
+
+
+def _read_strip():
+    """Dipanggil di thread latar."""
+    return socket.gethostname(), info.primary_ip(), info.battery()
+
 
 class StripWindow(QWidget):
     def __init__(self, screen, layout=None):
@@ -79,11 +86,14 @@ class StripWindow(QWidget):
 
     # ------------------------------------------------------------ isi
     def refresh(self):
-        ip = info.primary_ip()
-        self.left_text = " · ".join(x for x in (socket.gethostname(), ip) if x)
+        # Nama komputer, IP, dan baterai dibaca di thread latar; tanggal langsung.
+        background.run(_read_strip, done=self._apply, key=f"strip-{id(self)}", what="status strip")
+
+    def _apply(self, data):
+        host, ip, b = data
+        self.left_text = " · ".join(x for x in (host, ip) if x)
         now = datetime.now()
         parts = [format_date(now, year=False)]
-        b = info.battery()
         if b:
             parts.append(f"{b[1]}%" + (" ⚡" if b[0] else ""))
         self.right_text = " · ".join(parts)

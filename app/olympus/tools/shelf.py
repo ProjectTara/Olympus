@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 
 log = logging.getLogger("olympus.shelf")
@@ -68,3 +69,15 @@ class ShelfModel:
 
     def missing(self, path: str) -> bool:
         return not Path(path).exists()
+
+
+def is_network(path: str) -> bool:
+    """Path di drive jaringan (\\\\server\\... atau drive yang dipetakan). Memeriksa atau
+    mengambil ikon file seperti ini bisa tertahan lama kalau jaringannya putus, jadi
+    thread GUI tidak menyentuhnya."""
+    if path.startswith(("\\\\", "//")):
+        return True
+    if sys.platform != "win32" or len(path) < 2 or path[1] != ":":
+        return False
+    import ctypes
+    return ctypes.windll.kernel32.GetDriveTypeW(path[:2] + "\\") == 4   # DRIVE_REMOTE

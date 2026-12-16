@@ -34,7 +34,7 @@ class UpdateInfo:
 
 def check(remote: str, current: str, bad: set[str]) -> UpdateInfo | None:
     """Tag rilis tertinggi yang lebih baru dari `current` dan tidak ditandai buruk."""
-    cur = Version.parse_tag(current) if current else None
+    cur = Version.parse_installed(current) if current else None
     best: tuple[Version, str, str] | None = None
     for tag, sha in fetch.list_release_tags(remote).items():
         v = Version.parse_tag(tag)
@@ -59,7 +59,7 @@ def find_runtime(layout: Layout, runtime_id: str) -> Path | None:
 def prepare(layout: Layout, remote: str, info: UpdateInfo, current: str,
             keys: list[bytes], require_runtime: bool = True) -> Path:
     """Ambil dan verifikasi `info`, salin ke versions/<tag>, lalu tulis penunjuk pending."""
-    new_v, cur_v = Version.parse_tag(info.tag), Version.parse_tag(current)
+    new_v, cur_v = Version.parse_tag(info.tag), Version.parse_installed(current)
     if new_v is None:
         raise UpdateError(f"nama tag bukan rilis: {info.tag}")
     if cur_v is not None and new_v <= cur_v:

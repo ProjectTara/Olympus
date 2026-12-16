@@ -18,7 +18,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from . import EXIT_RESTART, LAUNCHER_VERSION, instance, net, update, watchdog
+from . import EXIT_RESTART, LAUNCHER_VERSION, hang, instance, net, update, watchdog
 from .fetch import DEFAULT_REMOTE
 from .procs import module_command
 from .state import Layout
@@ -108,12 +108,23 @@ def _run_app(layout: Layout) -> int:
         # taskbar (pemulihan di bawah akan merusak taskbar milik proses yang berjalan).
         log.info("Olympus sudah berjalan; peluncur kedua berhenti")
         return 0
-    log.info("menjalankan aplikasi %s", os.environ.get("OLYMPUS_VERSION", "?"))
+    version = os.environ.get("OLYMPUS_VERSION", "?")
+    log.info("menjalankan aplikasi %s", version)
     try:
-        rc = subprocess.call(module_command("olympus"), env=os.environ.copy())
+        proc = subprocess.Popen(module_command("olympus"), env=os.environ.copy())
     except OSError:
         log.exception("aplikasi tidak bisa dijalankan")
-        rc = 1
+        proc = None
+    rc = 1
+    if proc is not None:
+        rc, hung = hang.watch(proc, layout.state / hang.HEARTBEAT)
+        if hung:
+            h = layout.read_health()
+            if h.get("version") == version and h.get("healthy"):
+                log.error("%s macet setelah sehat; dimulai ulang", version)
+                rc = EXIT_RESTART
+            else:
+                log.error("%s macet sebelum sehat; dihitung gagal", version)
     shown = watchdog.restore_taskbar(layout.state)
     try:
         watchdog.remove_appbars(layout.state)

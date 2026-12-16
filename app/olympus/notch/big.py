@@ -14,15 +14,16 @@ from pathlib import Path
 
 from PySide6.QtCore import (QEasingCurve, QFileInfo, QMimeData, QObject, QRectF, QSize, Qt, QTimer,
                             QUrl, QVariantAnimation, Signal)
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFontMetrics, QGuiApplication, QPainter
+from PySide6.QtGui import QColor, QCursor, QFontMetrics, QGuiApplication, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QFileIconProvider, QGridLayout,
                                QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
                                QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from ..media.model import MediaState, format_time
 from ..sysinfo import info
+from .. import background
 from ..tools.clip import ClipModel
-from ..tools.shelf import ShelfModel
+from ..tools.shelf import ShelfModel, is_network
 from ..tools.timer import COUNTDOWN, STOPWATCH, TimerModel
 from .clock import format_clock, format_date
 from .geometry import BIG, COMPACT
@@ -243,9 +244,11 @@ class ShelfPage(QWidget):
         self.list.clear()
         for path in self.shelf.items:
             p = Path(path)
-            missing = self.shelf.missing(path)
-            item = QListWidgetItem(self.icons.icon(QFileInfo(path)),
-                                   (p.name or path) + (" (hilang)" if missing else ""))
+            if is_network(path):         # bisa tertahan lama kalau jaringan putus
+                missing, icon = False, self.icons.icon(QFileIconProvider.File)
+            else:
+                missing, icon = self.shelf.missing(path), self.icons.icon(QFileInfo(path))
+            item = QListWidgetItem(icon, (p.name or path) + (" (hilang)" if missing else ""))
             item.setData(Qt.UserRole, path)
             item.setToolTip(path)
             if missing:
@@ -266,11 +269,11 @@ class ShelfPage(QWidget):
         return [i.data(Qt.UserRole) for i in self.list.selectedItems()]
 
     def _open(self, item):
-        QDesktopServices.openUrl(QUrl.fromLocalFile(item.data(Qt.UserRole)))
+        background.open_path(item.data(Qt.UserRole))
 
     def _open_folder(self):
         for path in self._selected()[:1]:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
+            background.open_path(str(Path(path).parent))
 
     def _remove(self):
         for path in self._selected():

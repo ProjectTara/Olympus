@@ -29,6 +29,24 @@ def test_version_order():
         ["v1.2.0", "v1.2.9", "v1.2.10", "v1.10.0", "v2.0.0"]
 
 
+def test_preview_is_not_a_release_tag():
+    assert Version.parse_tag("v1.1.0-pratinjau.5") is None
+
+
+@pytest.mark.parametrize("name", ["v1.1.0-pratinjau.0", "v1.1.0-pratinjau.05", "v1.1.0-pratinjau",
+                                  "v1.1.0-beta.1", "v1.1.0-pratinjau.1 "])
+def test_installed_name_invalid(name):
+    assert Version.parse_installed(name) is None
+
+
+def test_preview_sorts_between_releases():
+    names = ["v1.1.0", "v1.1.0-pratinjau.12", "v1.0.2", "v1.1.0-pratinjau.9", "v1.1.1"]
+    assert [v.tag for v in sorted(map(Version.parse_installed, names))] == \
+        ["v1.0.2", "v1.1.0-pratinjau.9", "v1.1.0-pratinjau.12", "v1.1.0", "v1.1.1"]
+    assert Version.parse_installed("v1.1.0-pratinjau.9").is_preview
+    assert not Version.parse_installed("v1.1.0").is_preview
+
+
 # ---------------------------------------------------------------- SSHSIG
 def test_sign_verify_roundtrip(key, trusted):
     sig = sshsig.sign(b"isi", key)

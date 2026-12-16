@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+from olympus import background
 from olympus.shell import apps
 from olympus.shell.pins import PinStore
 
@@ -323,11 +324,14 @@ def test_power_inline_confirmation(qapp_start, tmp_path):
     api.answer = "shutdown.exe 5: Akses ditolak"                # Windows menolak: tampilkan
     panel.power_menu.actions()[2].trigger()
     panel.confirm_yes.click()
+    assert "Mengirim" in panel.confirm_text.text()               # tidak menunggu di thread GUI
+    assert background.wait()
     assert api.calls == ["shutdown"] and panel.isVisible()
     assert "Akses ditolak" in panel.confirm_text.text() and panel.confirm_no.text() == "Tutup"
     api.answer = None
     panel.power_menu.actions()[0].trigger()                     # Keluar akun
     panel.confirm_yes.click()
+    assert background.wait()
     assert api.calls == ["shutdown", "signout"] and not panel.isVisible()
     panel.deleteLater()
 

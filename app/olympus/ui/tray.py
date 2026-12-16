@@ -8,12 +8,12 @@ import logging
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QIcon
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (QApplication, QFileDialog, QLabel, QMenu, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
-from .. import APP_NAME, VERSION, autostart, transfer, update_client
+from .. import APP_NAME, VERSION, autostart, background, diag, transfer, update_client
 from . import dialogs
 from .logo import app_icon
 from .menus import add_notch_settings, add_taskbar_setting
@@ -107,6 +107,7 @@ class TrayApp:
         self.act_check = self.menu.addAction("Cek update")
         self.act_check.triggered.connect(lambda: self.check(manual=True))
         self.act_check.setEnabled(not self.busy)
+        self.menu.addAction("Salin info untuk laporan masalah").triggered.connect(self.copy_diagnostics)
         self.menu.addAction("Buka folder log").triggered.connect(self.open_logs)
         self.menu.addSeparator()
         self.menu.addAction("Keluar").triggered.connect(lambda: self.app.exit(0))
@@ -215,6 +216,22 @@ class TrayApp:
             self.app.exit(0)
 
     # ------------------------------------------------------------ health
+    def diagnostics(self) -> str:
+        extra = {"Taskbar Olympus": "aktif" if self.shell is not None and self.config["taskbar_aktif"]
+                 else "mati",
+                 "Mulai otomatis": "ya" if autostart.is_enabled() else "tidak"}
+        return diag.report(VERSION, self.layout.home, self.config, self.app.screens(),
+                           getattr(self, "watchdog", None), extra)
+
+    def copy_diagnostics(self):
+        try:
+            text = self.diagnostics()
+        except Exception as e:
+            log.exception("info diagnosa gagal disusun")
+            text = f"Olympus {VERSION}: info diagnosa gagal disusun ({e})"
+        self.app.clipboard().setText(text)
+        self._message("Info Olympus disalin. Tempel (Ctrl+V) di chat atau laporan masalah.")
+
     def mark_healthy(self):
         self.layout.mark_healthy(VERSION)
         log.info("%s dinyatakan sehat", VERSION)
@@ -275,4 +292,4 @@ class TrayApp:
             dialogs.info(None, text)
 
     def open_logs(self):
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.layout.logs)))
+        background.open_path(str(self.layout.logs))

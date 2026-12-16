@@ -109,6 +109,16 @@ def test_fresh_install_runs_highest(home):
     assert home.ptr("current") == "v1.10.0"
 
 
+def test_preview_versions_are_installable_and_ordered(home):
+    home.install("v1.0.2", "v1.1.0-pratinjau.3", "v1.1.0-pratinjau.12")
+    assert home.boot() == 0
+    assert home.ptr("current") == "v1.1.0-pratinjau.12"
+    home.install("v1.1.0")
+    home.set_ptr("pending", "v1.1.0")
+    assert home.boot() == 0
+    assert (home.ptr("current"), home.ptr("previous")) == ("v1.1.0", "v1.1.0-pratinjau.12")
+
+
 def test_pending_is_applied_atomically(home):
     home.install("v1.0.0", "v1.1.0")
     home.set_ptr("current", "v1.0.0")

@@ -5,6 +5,30 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+Calon v1.1.0. Diuji dulu sebagai build pratinjau `v1.1.0-pratinjau.N`.
+
+### Diperbaiki
+- Sisa pekerjaan lambat dipindah dari thread GUI ke thread latar: tombol Daya (`shutdown.exe`
+  bisa menunggu 15 detik), membuka aplikasi dari pulau, Menu Mulai, dan rak file (path
+  jaringan), status IP/VPN/baterai di pulau dan strip, serta pembacaan ulang Start Menu.
+- Rak file: file di drive jaringan tidak lagi diperiksa atau diambil ikonnya di thread GUI.
+- Log tidak lagi menulis "mengimpor N pin" setiap kali Olympus mulai.
+
+### Ditambahkan
+- Pengawas macet: kalau tampilan tidak merespons lebih dari 3 detik, posisi kode setiap
+  thread dicatat di `olympus.log`. Crash tingkat Windows dicatat di `logs/crash.log`.
+- Peluncur menghentikan Olympus yang macet 60 detik: sebelum versi dinyatakan sehat dihitung
+  gagal (bisa kembali ke versi sebelumnya), sesudahnya dimulai ulang. Tidur/hibernasi laptop
+  tidak dihitung macet.
+- Tray > "Salin info untuk laporan masalah": versi, Windows, monitor, pengaturan, jumlah macet,
+  dan akhir log, dengan nama pengguna dan nama komputer disamarkan.
+- Build pratinjau bernomor (`v1.1.0-pratinjau.N`): bisa dipasang dengan `pasang.ps1`, dan rilis
+  resmi v1.1.0 menggantikannya lewat update biasa.
+- CI Windows: uji beban (300 pintasan, pintasan jaringan putus, ikon shell asli) dan aplikasi
+  asli 45 detik dengan taskbar dan tombol Win aktif; gagal kalau tampilan macet.
+- `scripts/release.py` hanya menandatangani commit yang build pratinjaunya sudah diuji tangan
+  (versi di tray laptop uji harus cocok) dan daftar cek `docs/UJI-PRATINJAU.md` lolos.
+
 ## [1.0.2] - 2026-12-16
 
 ### Diperbaiki
