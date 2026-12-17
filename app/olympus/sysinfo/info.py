@@ -91,10 +91,15 @@ def wifi_ssid() -> str | None:
 
 
 def interface_stats() -> dict[str, bool]:
+    """{nama adaptor: aktif?}. Di Windows lewat ctypes (melepas GIL), bukan psutil: lihat netif.py."""
     try:
+        if sys.platform == "win32":
+            from . import netif
+            return netif.interface_stats()
         import psutil
         return {name: st.isup for name, st in psutil.net_if_stats().items()}
     except Exception:
+        log.exception("status adaptor jaringan gagal dibaca")
         return {}
 
 

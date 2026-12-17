@@ -13,6 +13,9 @@ Calon v1.1.0. Diuji dulu sebagai build pratinjau `v1.1.0-pratinjau.N`.
   jaringan), status IP/VPN/baterai di pulau dan strip, serta pembacaan ulang Start Menu.
 - Rak file: file di drive jaringan tidak lagi diperiksa atau diambil ikonnya di thread GUI.
 - Log tidak lagi menulis "mengimpor N pin" setiap kali Olympus mulai.
+- Macet 4,6 detik (laporan 17 Des): status adaptor jaringan (VPN) dibaca psutil sambil
+  memegang GIL Python, sehingga thread GUI ikut berhenti walau pembacaannya di thread latar.
+  Di Windows kini lewat `GetIfTable2` dengan ctypes (GIL dilepas), lihat `sysinfo/netif.py`.
 - Ikon pecah/bergerigi (terutama ikon yang tidak bulat) dan berbintik (garis tipis): ikon
   besar dari Windows kini diperkecil sekali dengan rata-rata area tepat ke ukuran piksel
   layar, bukan diperkecil saat menggambar. Berlaku di pulau taskbar dan Menu Mulai.
