@@ -121,10 +121,15 @@ jobs:
           # setelah Qt menutup aplikasi: di PC sungguhan proses dihentikan sesudah pesan dijawab.
           if (-not (Select-String -Path $log -Pattern "sesi berakhir; beres-beres selesai" -SimpleMatch -Quiet)) { Write-Host "GAGAL: WM_ENDSESSION tidak ditangani di jendela sesi"; $fail = $true }
           if (-not (Test-Path "$dir\state\session-end") -and -not (Select-String -Path "$dir\logs\boot.log" -Pattern "bukan gagal" -SimpleMatch -Quiet)) { Write-Host "catatan: penanda session-end sudah dibersihkan" }
+          # Urutan setelah pemberitahuan sesi: taskbar asli dulu, baru hook tombol Win.
           $lines = Get-Content $log
-          $iTask = ($lines | Select-String "taskbar asli dipulihkan" | Select-Object -Last 1).LineNumber
-          $iHook = ($lines | Select-String "hook tombol Win dilepas" | Select-Object -Last 1).LineNumber
-          if ($iTask -and $iHook -and $iTask -gt $iHook) { Write-Host "GAGAL: taskbar dipulihkan SETELAH hook dilepas"; $fail = $true }
+          $iSesi = ($lines | Select-String "sesi akan berakhir" | Select-Object -Last 1).LineNumber
+          if ($iSesi) {
+            $after = $lines | Select-Object -Skip $iSesi
+            $iTask = ($after | Select-String "taskbar asli dipulihkan" | Select-Object -First 1).LineNumber
+            $iHook = ($after | Select-String "hook tombol Win dilepas" | Select-Object -First 1).LineNumber
+            if (-not $iTask -or ($iHook -and $iTask -gt $iHook)) { Write-Host "GAGAL: taskbar tidak dipulihkan lebih dulu"; $fail = $true }
+          }
           if (-not (Select-String -Path "$dir\logs\boot.log" -Pattern "bukan gagal" -SimpleMatch -Quiet)) { Write-Host "catatan: boot keluar normal (Qt menutup aplikasi rapi)" }
           if ($fail) { exit 1 }
           Write-Host "uji beban OK"
