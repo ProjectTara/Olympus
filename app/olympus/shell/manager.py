@@ -150,6 +150,7 @@ class ShellManager(QObject):
         w.settings_requested.connect(self.show_look_menu)
         w.icon_change_requested.connect(self.change_icon)
         w.icon_reset_requested.connect(self.custom.reset)
+        w.message.connect(self.notify)
         w.emergency.connect(self.emergency)
         w.explorer_restarted.connect(self._rebuild_soon.start)
         w.peek_requested.connect(lambda w=w: self.toggle_peek(w))

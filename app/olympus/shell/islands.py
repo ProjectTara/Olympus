@@ -32,7 +32,7 @@ from ..notch import avoid
 from ..notch.clock import format_clock
 from ..notch.paint import FG, FG_DIM, font, paint_icon
 from ..sysinfo import info
-from . import iconloader, winapi
+from . import iconloader, launching, winapi
 from .sharp import pixel_size, sharp_pixmap
 from .model import AppEntry, build_entries, click_action
 from .pins import PinStore
@@ -149,6 +149,7 @@ class IslandsWindow(QWidget):
     settings_requested = Signal(QPoint)        # klik kanan pulau kanan: menu Taskbar Olympus
     icon_change_requested = Signal(str, str)   # kunci aplikasi, nama: Ganti ikon…
     icon_reset_requested = Signal(str)         # kunci aplikasi: Kembalikan ikon asli
+    message = Signal(str)                      # pesan untuk pengguna (mis. pin gagal dibuka)
 
     def __init__(self, screen, pins: PinStore, api=winapi, state_dir=None, hotkey: bool = True,
                  custom=None, size: str = "sedang", align: str = "tengah", autohide: bool = False,
@@ -373,7 +374,7 @@ class IslandsWindow(QWidget):
             return letter_icon(entry.name)           # sementara; tidak disimpan
         if img is not None:
             pm = QPixmap.fromImage(img)
-        elif path and not path.startswith("\\\\") and not path.lower().endswith(".lnk"):
+        elif path and not path.startswith(("\\\\", "shell:")) and not path.lower().endswith(".lnk"):
             pm = self._provider.icon(QFileInfo(path)).pixmap(QSize(ICON_SRC, ICON_SRC))
         else:
             pm = QPixmap()
@@ -577,9 +578,20 @@ class IslandsWindow(QWidget):
 
     def _launch(self, entry: AppEntry):
         path = (entry.pin.path if entry.pin else "") or entry.exe
-        if path:
-            # os.startfile bisa tertahan (pintasan ke drive jaringan): di thread latar.
-            background.run(self.api.launch, path, what=f"buka {path}")
+        if not path:
+            return
+        # os.startfile bisa tertahan (pintasan ke drive jaringan): di thread latar. Exe aplikasi
+        # Store dibuka lewat shell:AppsFolder (lihat launching.py); gagal = pesan ke pengguna.
+        name = entry.name
+        background.run(launching.open_app, path, self.api.launch, what=f"buka {path}",
+                       done=lambda used: self._launched(path, used),
+                       failed=lambda e: self.message.emit(launching.failure_text(name, e)))
+
+    def _launched(self, path: str, used: str):
+        """Pin aplikasi Store disimpan dalam bentuk shell:AppsFolder: update tidak memutusnya."""
+        if used != path and self.pins.replace_path(path, used):
+            log.info("pin %s diperbarui ke %s", path, used)
+            self.refresh(force=True)
 
     def _context_menu(self, entry: AppEntry, pos: QPoint):
         m = QMenu(self)

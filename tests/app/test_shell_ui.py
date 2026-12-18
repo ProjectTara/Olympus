@@ -716,3 +716,31 @@ def test_session_end_restores_native_taskbar_first(qapp_shell, tmp_path):
     assert (layout.state / "session-end").exists()
     m.shutdown()                                        # keluar normal sesudahnya: aman
     assert api.visible and api.autohide is False
+
+
+@pytest.mark.gui
+def test_store_pin_is_opened_via_appsfolder_and_failures_are_shown(islands, monkeypatch):
+    from olympus import background
+    from olympus.shell import launching
+    from olympus.shell.model import Pin
+    w, api, app = islands
+    old = r"C:\Program Files\WindowsApps\Claude_19.28495.1.0_x64__pzs8sxrjxfjjc\app\claude.exe"
+    w.pins.pins.append(Pin(old, "", "Claude"))
+    w.refresh(force=True)
+    entry = next(e for e in w.entries if e.name == "Claude")
+    monkeypatch.setattr(launching, "store_app_ids", lambda: ["Claude_pzs8sxrjxfjjc!Claude"])
+    messages = []
+    w.message.connect(messages.append)
+    w._launch(entry)
+    assert background.wait()
+    assert api.calls[-1] == ("launch", r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude")
+    assert any(p.path.startswith("shell:AppsFolder") for p in w.pins.pins)     # pin diperbarui
+    assert messages == []
+    # aplikasi sudah dihapus: pesan jelas, bukan diam saja
+    monkeypatch.setattr(launching, "store_app_ids", lambda: [])
+    entry2 = Pin(r"C:\Program Files\WindowsApps\Gone_1.0.0.0_x64__zzz\gone.exe", "", "Gone")
+    w.pins.pins.append(entry2)
+    w.refresh(force=True)
+    w._launch(next(e for e in w.entries if e.name == "Gone"))
+    assert background.wait()
+    assert messages and messages[-1].startswith("Gone tidak bisa dibuka")

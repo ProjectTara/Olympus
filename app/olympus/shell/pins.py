@@ -146,6 +146,17 @@ class PinStore:
             self.pins.append(Pin(exe, "", name))
             self.save()
 
+    def replace_path(self, old: str, new: str) -> bool:
+        """Ganti path pin (kunci tetap sama, mis. exe Store -> shell:AppsFolder)."""
+        changed = False
+        for p in self.pins:
+            if p.path == old:
+                p.path, p.target = new, ""
+                changed = True
+        if changed:
+            self.save()
+        return changed
+
     def unpin(self, key: str):
         self.unpinned |= {p.key for p in self.pins if p.key == key} | {key}
         self.pins = [p for p in self.pins if p.key != key]

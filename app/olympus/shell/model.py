@@ -5,6 +5,7 @@ datang dari shell/winapi.py (Windows) atau dari tes.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 # Proses sistem yang jendelanya tidak pernah tampil di taskbar.
@@ -41,9 +42,37 @@ def _basename(path: str) -> str:
     return path.replace("\\", "/").rsplit("/", 1)[-1]
 
 
+_WINDOWSAPPS = re.compile(r"\\windowsapps\\([^\\]+)\\", re.IGNORECASE)
+
+
+def package_family(path: str) -> str | None:
+    """Nama keluarga paket aplikasi Store dari path di WindowsApps.
+
+    `...\\WindowsApps\\Claude_19.28495.1.0_x64__pzs8sxrjxfjjc\\app\\claude.exe` -> `Claude_pzs8sxrjxfjjc`.
+    Nama lengkap paket: Nama_Versi_Arsitektur_ResourceId_PublisherId (Nama tanpa garis bawah).
+    Folder versi berganti setiap update; keluarga paketnya tetap."""
+    m = _WINDOWSAPPS.search(path.replace("/", "\\"))
+    if not m:
+        return None
+    parts = m.group(1).split("_")
+    if len(parts) < 5 or not parts[0] or not parts[-1]:
+        return None
+    return f"{parts[0]}_{parts[-1]}"
+
+
 def app_key(exe: str) -> str:
-    """Kunci grup aplikasi: path exe, huruf kecil, pemisah seragam."""
-    return exe.replace("/", "\\").lower()
+    """Kunci grup aplikasi: path exe, huruf kecil, pemisah seragam.
+
+    Aplikasi Store dikunci per keluarga paket ("pkg:claude_pzs8sxrjxfjjc"), baik dari path
+    exe di WindowsApps (versi berapa pun) maupun dari "shell:AppsFolder\\<keluarga>!<id>"."""
+    p = exe.replace("/", "\\")
+    fam = package_family(p)
+    if fam:
+        return "pkg:" + fam.lower()
+    low = p.lower()
+    if low.startswith("shell:appsfolder\\") and "!" in low:
+        return "pkg:" + low.split("\\", 1)[1].split("!", 1)[0]
+    return low
 
 
 def display_name(exe: str) -> str:

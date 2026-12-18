@@ -16,6 +16,11 @@ perbaikan v1.0.2 (tidak dirilis terpisah).
   seluruh Windows tersendat. Ikon kini dimuat di thread latar (huruf tampil dulu), dan hook
   tombol Win berjalan di thread sendiri.
 - `scripts/diag_ikon.py`: diagnosa ikon berbintik (mis. ChatGPT) di perangkat pengguna.
+- Pin aplikasi Store (mis. Claude) tidak bisa dibuka setelah aplikasinya update: folder
+  `WindowsApps\<paket>_<versi>` berganti, path exe di pin basi. Exe aplikasi Store kini dibuka
+  lewat `shell:AppsFolder\<AppID>` (selalu versi terpasang), pin diperbarui ke bentuk itu,
+  dan aplikasi Store dikenali per keluarga paket sehingga titik "sedang berjalan" tetap cocok.
+- Pin yang gagal dibuka kini memberi pesan (dengan saran Lepas sematan), bukan diam saja.
 - Saat PC dimatikan, dimulai ulang, atau keluar akun, Windows menghentikan Olympus sebelum
   taskbar asli dikembalikan. Kini Olympus mengembalikan taskbar asli (dan sembunyi otomatis
   aslinya) begitu Windows memastikan sesi berakhir (`WM_ENDSESSION`); kalau mati dibatalkan,
