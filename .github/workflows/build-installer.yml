@@ -117,7 +117,12 @@ jobs:
           }
           if (Select-String -Path "$dir\logs\crash.log" -Pattern "Fatal Python error" -Quiet) { Write-Host "GAGAL: crash"; $fail = $true }
           if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) }) { Write-Host "GAGAL: tidak keluar"; $fail = $true }
-          if (-not (Select-String -Path $log -Pattern "sesi berakhir; beres-beres selesai" -SimpleMatch -Quiet)) { Write-Host "GAGAL: WM_ENDSESSION tidak ditangani"; $fail = $true }
+          if (-not (Select-String -Path $log -Pattern "Windows: sesi berakhir" -SimpleMatch -Quiet)) { Write-Host "GAGAL: WM_ENDSESSION tidak ditangani"; $fail = $true }
+          if (-not (Test-Path "$dir\state\session-end") -and -not (Select-String -Path "$dir\logs\boot.log" -Pattern "bukan gagal" -SimpleMatch -Quiet)) { Write-Host "catatan: penanda session-end sudah dibersihkan" }
+          $lines = Get-Content $log
+          $iTask = ($lines | Select-String "taskbar asli dipulihkan" | Select-Object -Last 1).LineNumber
+          $iHook = ($lines | Select-String "hook tombol Win dilepas" | Select-Object -Last 1).LineNumber
+          if ($iTask -and $iHook -and $iTask -gt $iHook) { Write-Host "GAGAL: taskbar dipulihkan SETELAH hook dilepas"; $fail = $true }
           if (-not (Select-String -Path "$dir\logs\boot.log" -Pattern "bukan gagal" -SimpleMatch -Quiet)) { Write-Host "catatan: boot keluar normal (Qt menutup aplikasi rapi)" }
           if ($fail) { exit 1 }
           Write-Host "uji beban OK"

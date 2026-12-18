@@ -75,8 +75,17 @@ class SessionEndFilter(QAbstractNativeEventFilter):
         except OSError:
             pass
 
+    def app_closing(self):
+        """Dipanggil setelah event loop selesai. Qt sendiri menutup aplikasi saat WM_ENDSESSION
+        (TRUE); kalau sebelumnya Windows bertanya (commitDataRequest), berarti sesi berakhir."""
+        if self._asked and not self.ended:
+            self.ended = True
+            self._mark()
+            log.info("Windows: sesi berakhir (aplikasi ditutup oleh Windows)")
+
     def nativeEventFilter(self, event_type, message):
-        if bytes(event_type) == b"windows_generic_MSG" and message:
+        et = event_type.data() if hasattr(event_type, "data") else bytes(event_type)
+        if et == b"windows_generic_MSG" and message:
             try:
                 m = MSG.from_address(int(message))
                 if m.message in (WM_QUERYENDSESSION, WM_ENDSESSION):

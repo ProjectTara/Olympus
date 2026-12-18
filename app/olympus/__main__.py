@@ -50,6 +50,9 @@ def main() -> int:
     # Olympus (session.py). Filter disimpan di variabel supaya tidak dibersihkan GC.
     session_filter = SessionEndFilter(shell.session_ending, layout.state)
     app.installNativeEventFilter(session_filter)
+    # Qt juga meneruskan WM_QUERYENDSESSION sebagai commitDataRequest, lalu menutup aplikasi
+    # sendiri saat WM_ENDSESSION. Dua jalur ini dipakai bersama supaya tidak bergantung satu.
+    app.commitDataRequest.connect(lambda _mgr: session_filter.handle(0x0011, 0))
     QTimer.singleShot(0, watchdog.start)
     shell.apply_config()
     smoke = bool(os.environ.get("OLYMPUS_SMOKE_TEST"))
@@ -64,9 +67,10 @@ def main() -> int:
         QTimer.singleShot(1000, lambda: app.exit(0))
 
     rc = app.exec()
+    shell.shutdown()          # selalu kembalikan taskbar asli sebelum keluar (paling awal)
+    session_filter.app_closing()
     app.removeNativeEventFilter(session_filter)
     watchdog.stop()
-    shell.shutdown()          # selalu kembalikan taskbar asli sebelum keluar
     notches.shutdown()
     log.info("%s %s keluar dengan kode %s", APP_NAME, VERSION, rc)
     return rc

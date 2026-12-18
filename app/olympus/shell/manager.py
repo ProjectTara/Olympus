@@ -306,6 +306,9 @@ class ShellManager(QObject):
         self.start_panel.toggle_at(anchor, screen)
 
     def disable(self):
+        # Taskbar asli dikembalikan PALING AWAL: saat Windows mati/keluar akun, proses bisa
+        # dihentikan kapan saja, dan melepas hook tombol Win bisa menunggu sampai 2 detik.
+        self.taskbar.release()
         self.set_peek(False)
         self._guard.stop()
         if self.winkey is not None:
@@ -316,7 +319,6 @@ class ShellManager(QObject):
             w.shutdown()
             w.deleteLater()
         self.windows.clear()
-        self.taskbar.release()
 
     def _restart(self):
         """Explorer dimulai ulang atau susunan monitor berubah: pasang ulang dari awal."""

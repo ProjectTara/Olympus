@@ -27,3 +27,14 @@ def test_failure_in_cleanup_is_logged_not_raised(tmp_path, caplog):
     f = SessionEndFilter(boom, tmp_path)
     f.handle(WM_ENDSESSION, 1)
     assert "beres-beres saat sesi berakhir gagal" in caplog.text
+
+
+def test_qt_closing_after_question_counts_as_session_end(tmp_path):
+    from PySide6.QtCore import QByteArray
+    f = SessionEndFilter(lambda: None, tmp_path)
+    f.app_closing()                                     # keluar biasa: bukan akhir sesi
+    assert not (tmp_path / "session-end").exists()
+    m = MSG(None, WM_QUERYENDSESSION, 0, 0, 0, 0, 0)    # tipe event dari Qt: QByteArray
+    f.nativeEventFilter(QByteArray(b"windows_generic_MSG"), ctypes.addressof(m))
+    f.app_closing()                                     # Qt menutup aplikasi (WM_ENDSESSION)
+    assert f.ended and (tmp_path / "session-end").exists()
