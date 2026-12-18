@@ -47,6 +47,9 @@ def test_session_window_handles_endsession_before_replying(tmp_path):
     f = SessionEndFilter(lambda: calls.append("beres"), tmp_path)
     w = SessionWindow(f)
     assert w.hwnd
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetModuleHandleW.restype = ctypes.c_void_p
+    assert w._hinst == k32.GetModuleHandleW(None) and w._hinst > 0xFFFFFFFF   # handle 64-bit utuh
     user32 = ctypes.windll.user32
     user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
     user32.SendMessageW.restype = ctypes.c_ssize_t

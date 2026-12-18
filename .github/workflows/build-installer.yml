@@ -115,7 +115,7 @@ jobs:
           foreach ($pat in "thread GUI tidak merespons", "galat tidak tertangkap", "Traceback") {
             if (Select-String -Path $log -Pattern $pat -SimpleMatch -Quiet) { Write-Host "GAGAL: log berisi '$pat'"; $fail = $true }
           }
-          if (Select-String -Path "$dir\logs\crash.log" -Pattern "Fatal Python error" -Quiet) { Write-Host "GAGAL: crash"; $fail = $true }
+          if (Select-String -Path "$dir\logs\crash.log" -Pattern "Fatal Python error", "Windows fatal exception" -SimpleMatch -Quiet) { Write-Host "GAGAL: crash.log berisi galat fatal"; $fail = $true }
           if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) }) { Write-Host "GAGAL: tidak keluar"; $fail = $true }
           # Beres-beres harus terjadi DI DALAM penanganan WM_ENDSESSION (jendela sesi), bukan
           # setelah Qt menutup aplikasi: di PC sungguhan proses dihentikan sesudah pesan dijawab.

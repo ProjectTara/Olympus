@@ -135,7 +135,12 @@ class SessionWindow:
             return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
         self._proc = WNDPROC(proc)            # simpan: jangan sampai dibersihkan GC
+        # restype WAJIB: tanpa itu ctypes memotong handle 64-bit ke 32-bit, dan Windows lalu
+        # membaca alamat modul yang salah (pratinjau.48: "access violation" di crash.log).
+        kernel32.GetModuleHandleW.restype = wt.HMODULE
+        kernel32.GetModuleHandleW.argtypes = [wt.LPCWSTR]
         hinst = kernel32.GetModuleHandleW(None)
+        self._hinst = hinst
         wc = WNDCLASSW()
         wc.lpfnWndProc = self._proc
         wc.hInstance = hinst
