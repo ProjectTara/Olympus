@@ -7,7 +7,7 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [1.1.0] - 2026-12-18
 
-Diuji sebagai build pratinjau `v1.1.0-pratinjau.37`–`.42` di laptop sehari-hari. Termasuk
+Diuji sebagai build pratinjau `v1.1.0-pratinjau.N` di laptop sehari-hari. Termasuk
 perbaikan v1.0.2 (tidak dirilis terpisah).
 
 ### Diperbaiki
