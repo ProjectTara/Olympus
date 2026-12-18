@@ -31,6 +31,8 @@ ctl_path.write_text(json.dumps(ctl))
 if v in ctl.get("healthy", []):
     hp = home / "state" / "health.json"
     h = json.loads(hp.read_text()); h["healthy"] = True; hp.write_text(json.dumps(h))
+if v in ctl.get("set_session_end", []):
+    (home / "state" / "session-end").write_text("tes")
 if v in ctl.get("set_quit", []):
     (home / "state" / "quit-request").write_text("tes")
 if v in ctl.get("set_pending", {}):
@@ -235,6 +237,32 @@ def test_quit_request_stops_without_retry_or_rollback(home):
     assert home.boot() == 1
     assert home.runs() == ["v1.1.0 1"]
     assert home.ptr("current") == "v1.1.0" and home.bad() == []
+
+
+def test_windows_session_end_is_not_a_failure(home):
+    """PC dimatikan < 20 detik setelah mulai: bukan gagal, tidak ada rollback keliru."""
+    home.install("v1.0.0", "v1.1.0")
+    home.set_ptr("current", "v1.1.0")
+    home.set_ptr("previous", "v1.0.0")
+    for _ in range(3):                                   # tiga kali mati beruntun
+        home.control({"v1.1.0": [1], "set_session_end": ["v1.1.0"]})
+        assert home.boot() == 1
+    assert home.ptr("current") == "v1.1.0" and home.bad() == []
+    import json as _j
+    assert _j.loads((home.path / "state" / "health.json").read_text()).get("attempts", 0) == 0
+
+
+def test_session_end_code_and_stale_mark(home):
+    b = boot.Boot(home.path)
+    assert b.windows_ended_session(0x40010004) and b.windows_ended_session(1073807364)
+    assert not b.windows_ended_session(1)
+    home.install("v1.0.0", "v1.1.0")
+    home.set_ptr("current", "v1.1.0")
+    home.set_ptr("previous", "v1.0.0")
+    home.set_ptr("session-end", "sisa sesi lalu")         # dihapus saat boot mulai
+    home.control({"v1.1.0": [1, 1]})
+    home.boot()
+    assert home.ptr("current") == "v1.0.0"                # crash sungguhan tetap rollback
 
 
 def test_stale_quit_request_is_cleared_on_start(home):

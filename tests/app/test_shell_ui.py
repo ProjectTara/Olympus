@@ -689,3 +689,30 @@ def test_icon_picker_builtin_and_file(qapp_shell, tmp_path):
     assert dlg2.list.count() == 1 and dlg2.btn_ok.isEnabled() and "1 ikon" in dlg2.status.text()
     dlg.deleteLater()
     dlg2.deleteLater()
+
+
+@pytest.mark.gui
+def test_session_end_restores_native_taskbar_first(qapp_shell, tmp_path):
+    """Windows pasti mati: taskbar asli (dan autohide aslinya) kembali saat itu juga."""
+    from olympus.config import Config
+    from olympus.session import WM_ENDSESSION, WM_QUERYENDSESSION, SessionEndFilter
+    from olympus.shell.manager import ShellManager
+    from olympus_launcher.state import Layout
+    api = FakeApi(autohide=False)
+    cfg = Config(tmp_path / "s.json").load()
+    cfg["taskbar_aktif"] = True
+    layout = Layout(tmp_path).ensure()
+    m = ShellManager(cfg, layout, api)
+    m.apply_config()
+    assert m.active and not api.visible and api.autohide
+    f = SessionEndFilter(m.session_ending, layout.state)
+    f.handle(WM_QUERYENDSESSION, 0)                    # baru "akan": tidak mengubah apa pun
+    assert not api.visible and api.autohide
+    f.handle(WM_ENDSESSION, 0)                          # dibatalkan: tetap
+    assert not api.visible and not (layout.state / "session-end").exists()
+    f.handle(WM_QUERYENDSESSION, 0)
+    f.handle(WM_ENDSESSION, 1)                          # pasti berakhir
+    assert api.visible and api.autohide is False        # autohide asli (mati) kembali
+    assert (layout.state / "session-end").exists()
+    m.shutdown()                                        # keluar normal sesudahnya: aman
+    assert api.visible and api.autohide is False

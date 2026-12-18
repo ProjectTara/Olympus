@@ -327,7 +327,9 @@ def preview_release(trial: bool) -> int:
     newest = max(existing, key=Version.parse_installed, default=None)
     if newest and Version.parse_installed(tag) <= Version.parse_installed(newest):
         raise ReleaseError(f"{tag} harus lebih baru dari {newest}")
-    notes = changelog_section((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), "Belum dirilis") or ""
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = (changelog_section(text, "Belum dirilis") or changelog_section(text, m.group(1))
+             or "Build pratinjau.")
     print(f"{tag} ({detail})")
 
     step("Kunci tanda tangan")

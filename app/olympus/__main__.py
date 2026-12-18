@@ -30,6 +30,7 @@ def main() -> int:
     from .media.backend import default_backend
     from .notch.manager import NotchManager
     from .shell.manager import ShellManager
+    from .session import SessionEndFilter
     from .ui.tray import TrayApp
 
     app = QApplication(sys.argv)
@@ -45,6 +46,10 @@ def main() -> int:
     shell = ShellManager(config, layout)
     tray = TrayApp(app, layout, config, notches, shell)
     tray.watchdog = watchdog
+    # Mati / mulai ulang / keluar akun: taskbar asli dikembalikan sebelum Windows menghentikan
+    # Olympus (session.py). Filter disimpan di variabel supaya tidak dibersihkan GC.
+    session_filter = SessionEndFilter(shell.session_ending, layout.state)
+    app.installNativeEventFilter(session_filter)
     QTimer.singleShot(0, watchdog.start)
     shell.apply_config()
     smoke = bool(os.environ.get("OLYMPUS_SMOKE_TEST"))
@@ -59,6 +64,7 @@ def main() -> int:
         QTimer.singleShot(1000, lambda: app.exit(0))
 
     rc = app.exec()
+    app.removeNativeEventFilter(session_filter)
     watchdog.stop()
     shell.shutdown()          # selalu kembalikan taskbar asli sebelum keluar
     notches.shutdown()

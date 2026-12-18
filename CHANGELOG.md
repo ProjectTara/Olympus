@@ -5,9 +5,22 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
-Calon v1.1.0. Diuji dulu sebagai build pratinjau `v1.1.0-pratinjau.N`.
+## [1.1.0] - 2026-12-18
+
+Diuji sebagai build pratinjau `v1.1.0-pratinjau.37`–`.42` di laptop sehari-hari. Termasuk
+perbaikan v1.0.2 (tidak dirilis terpisah).
 
 ### Diperbaiki
+- Olympus (dan keyboard) bisa macet saat Menu Mulai dibuka: ikon diambil dari shell Windows
+  di thread GUI, dan hook tombol Win ikut menunggu thread itu sehingga setiap ketikan di
+  seluruh Windows tersendat. Ikon kini dimuat di thread latar (huruf tampil dulu), dan hook
+  tombol Win berjalan di thread sendiri.
+- `scripts/diag_ikon.py`: diagnosa ikon berbintik (mis. ChatGPT) di perangkat pengguna.
+- Saat PC dimatikan, dimulai ulang, atau keluar akun, Windows menghentikan Olympus sebelum
+  taskbar asli dikembalikan. Kini Olympus mengembalikan taskbar asli (dan sembunyi otomatis
+  aslinya) begitu Windows memastikan sesi berakhir (`WM_ENDSESSION`); kalau mati dibatalkan,
+  tidak ada yang berubah. Boot tidak lagi menghitung penghentian oleh Windows sebagai gagal,
+  jadi mematikan PC segera setelah Olympus mulai tidak memicu kembali ke versi sebelumnya.
 - Sisa pekerjaan lambat dipindah dari thread GUI ke thread latar: tombol Daya (`shutdown.exe`
   bisa menunggu 15 detik), membuka aplikasi dari pulau, Menu Mulai, dan rak file (path
   jaringan), status IP/VPN/baterai di pulau dan strip, serta pembacaan ulang Start Menu.
@@ -43,15 +56,6 @@ Calon v1.1.0. Diuji dulu sebagai build pratinjau `v1.1.0-pratinjau.N`.
 - Pratinjau bertanda tangan: `scripts/release.py --pratinjau` menandatangani build pratinjau
   (tag `vX.Y.Z-pratinjau.N`). Instalasi pratinjau lalu cukup Tray > Cek update. Instalasi resmi
   tidak pernah menerima tag pratinjau.
-
-## [1.0.2] - 2026-12-16
-
-### Diperbaiki
-- Olympus (dan keyboard) bisa macet saat Menu Mulai dibuka: ikon diambil dari shell Windows
-  di thread GUI, dan hook tombol Win ikut menunggu thread itu sehingga setiap ketikan di
-  seluruh Windows tersendat. Ikon kini dimuat di thread latar (huruf tampil dulu), dan hook
-  tombol Win berjalan di thread sendiri.
-- `scripts/diag_ikon.py`: diagnosa ikon berbintik (mis. ChatGPT) di perangkat pengguna.
 
 ## [1.0.1] - 2026-12-15
 

@@ -51,6 +51,11 @@ def single_instance(home):
     _HANDLES.append(h)
     return True
 MAX_ATTEMPTS = 2   # gagal sebanyak ini sebelum sehat = rollback
+# Windows mengakhiri sesi (mati, mulai ulang, keluar akun): proses dihentikan dengan kode ini
+# (DBG_TERMINATE_PROCESS). Itu bukan kegagalan versi.
+SESSION_END_CODES = (0x40010004,)
+SESSION_END_MARK = "session-end"   # ditulis aplikasi saat WM_ENDSESSION
+SESSION_END_FRESH_S = 300
 MAX_LOOPS = 6      # batas restart beruntun dalam satu sesi boot
 # Rilis vX.Y.Z atau build pratinjau vX.Y.Z-pratinjau.N (sama dengan versioning.parse_installed).
 _TAG_RE = re.compile(r"^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})"
@@ -217,6 +222,21 @@ class Boot:
             return 1
 
     # ------------------------------------------------------------ loop utama
+    def windows_ended_session(self, rc):
+        """True kalau aplikasi berhenti karena Windows mengakhiri sesi, bukan karena rusak."""
+        if rc is not None and (rc & 0xFFFFFFFF) in SESSION_END_CODES:
+            return True
+        try:
+            age = time.time() - (self.state / SESSION_END_MARK).stat().st_mtime
+            if 0 <= age < SESSION_END_FRESH_S:
+                return True
+        except OSError:
+            pass
+        if sys.platform == "win32":
+            import ctypes
+            return bool(ctypes.windll.user32.GetSystemMetrics(0x2000))   # SM_SHUTTINGDOWN
+        return False
+
     def quit_requested(self):
         """Installer/uninstaller meminta Olympus berhenti (state/quit-request)."""
         return (self.state / "quit-request").exists()
@@ -269,10 +289,11 @@ class Boot:
             # restore_taskbar: memulihkan taskbar di sini akan merusak proses yang berjalan.
             self.log("boot kedua: Olympus sudah berjalan, keluar")
             return 0
-        try:
-            (self.state / "quit-request").unlink()  # sisa dari installer sebelumnya
-        except FileNotFoundError:
-            pass
+        for stale in ("quit-request", SESSION_END_MARK):   # sisa installer / sesi Windows lalu
+            try:
+                (self.state / stale).unlink()
+            except FileNotFoundError:
+                pass
         self.restore_taskbar()
         for _ in range(MAX_LOOPS):
             self.apply_pending()
@@ -291,6 +312,10 @@ class Boot:
                 return rc
             if rc == EXIT_RESTART:
                 continue
+            if self.windows_ended_session(rc):
+                self.log("%s dihentikan karena Windows mati/keluar akun (kode %s); bukan gagal"
+                         % (cur, rc))
+                return rc
             h = self.health()
             if h.get("version") == cur and h.get("healthy"):
                 self.log("%s berhenti dengan kode %s setelah sehat; tidak diulang" % (cur, rc))

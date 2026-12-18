@@ -346,3 +346,12 @@ class ShellManager(QObject):
     def shutdown(self):
         if self.active:
             self.disable()
+
+    def session_ending(self):
+        """Windows pasti mengakhiri sesi: kembalikan taskbar asli SEKARANG, sebelum hal lain.
+        Proses bisa dihentikan kapan saja setelah ini (lihat session.py)."""
+        if not self.active:
+            return
+        self.taskbar.release()
+        if self.winkey is not None:
+            self.winkey.uninstall()
