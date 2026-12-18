@@ -75,6 +75,30 @@ jobs:
           $env:OLYMPUS_STALL_S = "1"
           Start-Process "$dir\runtimes\base\pythonw.exe" -ArgumentList "`"$dir\boot.pyw`"" -WorkingDirectory $dir
           Start-Sleep 45
+          # Tiru Windows mematikan PC: WM_QUERYENDSESSION lalu WM_ENDSESSION(TRUE) ke semua
+          # jendela Olympus. Olympus harus mengembalikan taskbar asli dan menulis state\session-end.
+          Add-Type -TypeDefinition @"
+          using System; using System.Runtime.InteropServices; using System.Collections.Generic;
+          public static class Sesi {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
+            public static int Kirim(HashSet<uint> pids, uint msg, int wp) {
+              int n = 0;
+              EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid);
+                if (pids.Contains(pid)) { IntPtr r; SendMessageTimeout(h, msg, (IntPtr)wp, IntPtr.Zero, 2, 3000, out r); n++; }
+                return true; }, IntPtr.Zero);
+              return n;
+            }
+          }
+          "@
+          $pids = New-Object 'System.Collections.Generic.HashSet[uint32]'
+          Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) } | ForEach-Object { [void]$pids.Add([uint32]$_.Id) }
+          $n = [Sesi]::Kirim($pids, 0x11, 0)
+          [void][Sesi]::Kirim($pids, 0x16, 1)
+          Write-Host "pesan sesi dikirim ke $n jendela"
+          Start-Sleep 3
           New-Item -ItemType File -Force "$dir\state\quit-request" | Out-Null
           foreach ($i in 1..30) {
             if (-not (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) })) { break }
@@ -93,6 +117,8 @@ jobs:
           }
           if (Select-String -Path "$dir\logs\crash.log" -Pattern "Fatal Python error" -Quiet) { Write-Host "GAGAL: crash"; $fail = $true }
           if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) }) { Write-Host "GAGAL: tidak keluar"; $fail = $true }
+          if (-not (Select-String -Path $log -Pattern "sesi berakhir; beres-beres selesai" -SimpleMatch -Quiet)) { Write-Host "GAGAL: WM_ENDSESSION tidak ditangani"; $fail = $true }
+          if (-not (Select-String -Path "$dir\logs\boot.log" -Pattern "bukan gagal" -SimpleMatch -Quiet)) { Write-Host "catatan: boot keluar normal (Qt menutup aplikasi rapi)" }
           if ($fail) { exit 1 }
           Write-Host "uji beban OK"
 
