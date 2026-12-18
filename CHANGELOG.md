@@ -23,7 +23,8 @@ perbaikan v1.0.2 (tidak dirilis terpisah).
 - Pin yang gagal dibuka kini memberi pesan (dengan saran Lepas sematan), bukan diam saja.
 - Saat PC dimatikan, dimulai ulang, atau keluar akun, Windows menghentikan Olympus sebelum
   taskbar asli dikembalikan. Kini Olympus mengembalikan taskbar asli (dan sembunyi otomatis
-  aslinya) begitu Windows memastikan sesi berakhir (`WM_ENDSESSION`); kalau mati dibatalkan,
+  aslinya) begitu Windows memastikan sesi berakhir (`WM_ENDSESSION`, ditangani jendela
+  tersembunyi Olympus sendiri sebelum pesan dijawab); kalau mati dibatalkan,
   tidak ada yang berubah. Boot tidak lagi menghitung penghentian oleh Windows sebagai gagal,
   jadi mematikan PC segera setelah Olympus mulai tidak memicu kembali ke versi sebelumnya.
 - Sisa pekerjaan lambat dipindah dari thread GUI ke thread latar: tombol Daya (`shutdown.exe`

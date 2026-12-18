@@ -117,7 +117,9 @@ jobs:
           }
           if (Select-String -Path "$dir\logs\crash.log" -Pattern "Fatal Python error" -Quiet) { Write-Host "GAGAL: crash"; $fail = $true }
           if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir) }) { Write-Host "GAGAL: tidak keluar"; $fail = $true }
-          if (-not (Select-String -Path $log -Pattern "Windows: sesi berakhir" -SimpleMatch -Quiet)) { Write-Host "GAGAL: WM_ENDSESSION tidak ditangani"; $fail = $true }
+          # Beres-beres harus terjadi DI DALAM penanganan WM_ENDSESSION (jendela sesi), bukan
+          # setelah Qt menutup aplikasi: di PC sungguhan proses dihentikan sesudah pesan dijawab.
+          if (-not (Select-String -Path $log -Pattern "sesi berakhir; beres-beres selesai" -SimpleMatch -Quiet)) { Write-Host "GAGAL: WM_ENDSESSION tidak ditangani di jendela sesi"; $fail = $true }
           if (-not (Test-Path "$dir\state\session-end") -and -not (Select-String -Path "$dir\logs\boot.log" -Pattern "bukan gagal" -SimpleMatch -Quiet)) { Write-Host "catatan: penanda session-end sudah dibersihkan" }
           $lines = Get-Content $log
           $iTask = ($lines | Select-String "taskbar asli dipulihkan" | Select-Object -Last 1).LineNumber

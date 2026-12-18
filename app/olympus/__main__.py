@@ -30,7 +30,7 @@ def main() -> int:
     from .media.backend import default_backend
     from .notch.manager import NotchManager
     from .shell.manager import ShellManager
-    from .session import SessionEndFilter
+    from .session import SessionEndFilter, SessionWindow
     from .ui.tray import TrayApp
 
     app = QApplication(sys.argv)
@@ -50,6 +50,7 @@ def main() -> int:
     # Olympus (session.py). Filter disimpan di variabel supaya tidak dibersihkan GC.
     session_filter = SessionEndFilter(shell.session_ending, layout.state)
     app.installNativeEventFilter(session_filter)
+    session_window = SessionWindow(session_filter)   # jalur utama: beres-beres sebelum dijawab
     # Qt juga meneruskan WM_QUERYENDSESSION sebagai commitDataRequest, lalu menutup aplikasi
     # sendiri saat WM_ENDSESSION. Dua jalur ini dipakai bersama supaya tidak bergantung satu.
     app.commitDataRequest.connect(lambda _mgr: session_filter.handle(0x0011, 0))
@@ -70,6 +71,7 @@ def main() -> int:
     shell.shutdown()          # selalu kembalikan taskbar asli sebelum keluar (paling awal)
     session_filter.app_closing()
     app.removeNativeEventFilter(session_filter)
+    session_window.close()
     watchdog.stop()
     notches.shutdown()
     log.info("%s %s keluar dengan kode %s", APP_NAME, VERSION, rc)

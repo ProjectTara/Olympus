@@ -38,3 +38,20 @@ def test_qt_closing_after_question_counts_as_session_end(tmp_path):
     f.nativeEventFilter(QByteArray(b"windows_generic_MSG"), ctypes.addressof(m))
     f.app_closing()                                     # Qt menutup aplikasi (WM_ENDSESSION)
     assert f.ended and (tmp_path / "session-end").exists()
+
+
+@__import__("pytest").mark.skipif(__import__("sys").platform != "win32", reason="Windows")
+def test_session_window_handles_endsession_before_replying(tmp_path):
+    from olympus.session import SessionWindow
+    calls = []
+    f = SessionEndFilter(lambda: calls.append("beres"), tmp_path)
+    w = SessionWindow(f)
+    assert w.hwnd
+    user32 = ctypes.windll.user32
+    user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+    user32.SendMessageW.restype = ctypes.c_ssize_t
+    assert user32.SendMessageW(w.hwnd, WM_QUERYENDSESSION, 0, 0) == 1     # boleh mati
+    assert calls == []
+    user32.SendMessageW(w.hwnd, WM_ENDSESSION, 1, 0)
+    assert calls == ["beres"] and (tmp_path / "session-end").exists()   # selesai sebelum dijawab
+    w.close()

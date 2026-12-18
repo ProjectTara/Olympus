@@ -93,3 +93,69 @@ class SessionEndFilter(QAbstractNativeEventFilter):
             except Exception:
                 log.exception("pesan sesi Windows gagal dibaca")
         return False, 0
+
+
+class SessionWindow:
+    """Jendela tersembunyi milik Olympus sendiri yang menerima WM_QUERYENDSESSION dan
+    WM_ENDSESSION LANGSUNG di window procedure-nya.
+
+    Qt menangani dua pesan itu sebelum native event filter (filter tidak pernah melihatnya)
+    lalu menutup aplikasi SETELAH menjawab WM_ENDSESSION, padahal sesudah jawaban itu
+    Windows boleh langsung menghentikan proses (laporan 19 Des 2026: taskbar asli tidak
+    sempat dikembalikan). Di sini beres-beres selesai SEBELUM WM_ENDSESSION dijawab.
+    Jendela biasa (bukan HWND_MESSAGE): jendela khusus pesan tidak menerima pesan sesi."""
+
+    def __init__(self, handler: "SessionEndFilter"):
+        import sys
+        self.handler = handler
+        self.hwnd = None
+        if sys.platform != "win32":
+            return
+        from ctypes import wintypes as wt
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        LRESULT = ctypes.c_ssize_t
+        WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
+        user32.DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+        user32.DefWindowProcW.restype = LRESULT
+
+        class WNDCLASSW(ctypes.Structure):
+            _fields_ = [("style", wt.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int),
+                        ("cbWndExtra", ctypes.c_int), ("hInstance", wt.HINSTANCE), ("hIcon", wt.HICON),
+                        ("hCursor", wt.HANDLE), ("hbrBackground", wt.HBRUSH),
+                        ("lpszMenuName", wt.LPCWSTR), ("lpszClassName", wt.LPCWSTR)]
+
+        def proc(hwnd, msg, wparam, lparam):
+            if msg in (WM_QUERYENDSESSION, WM_ENDSESSION):
+                try:
+                    self.handler.handle(msg, wparam)
+                except Exception:
+                    log.exception("pesan sesi gagal ditangani")
+                return 1 if msg == WM_QUERYENDSESSION else 0
+            return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        self._proc = WNDPROC(proc)            # simpan: jangan sampai dibersihkan GC
+        hinst = kernel32.GetModuleHandleW(None)
+        wc = WNDCLASSW()
+        wc.lpfnWndProc = self._proc
+        wc.hInstance = hinst
+        wc.lpszClassName = "OlympusSesiWindows"
+        user32.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
+        if not user32.RegisterClassW(ctypes.byref(wc)) and ctypes.get_last_error() != 1410:
+            log.warning("kelas jendela sesi gagal didaftarkan (%d)", ctypes.get_last_error())
+            return
+        user32.CreateWindowExW.restype = wt.HWND
+        user32.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD, ctypes.c_int,
+                                           ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.HWND,
+                                           wt.HMENU, wt.HINSTANCE, wt.LPVOID]
+        WS_POPUP, WS_EX_TOOLWINDOW = 0x80000000, 0x00000080
+        self.hwnd = user32.CreateWindowExW(WS_EX_TOOLWINDOW, "OlympusSesiWindows", "Olympus sesi",
+                                           WS_POPUP, 0, 0, 0, 0, None, None, hinst, None)
+        if not self.hwnd:
+            log.warning("jendela sesi gagal dibuat (%d)", ctypes.get_last_error())
+        self._user32 = user32
+
+    def close(self):
+        if self.hwnd:
+            self._user32.DestroyWindow(self.hwnd)
+            self.hwnd = None
