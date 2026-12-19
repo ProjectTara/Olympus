@@ -33,6 +33,7 @@ DEFAULTS: dict = {
     "posisi_ikon_taskbar": "tengah",
     "taskbar_sembunyi_otomatis": False,
     "jam_taskbar_detik": False,
+    "ikut_pratinjau": False,     # Cek update juga melihat versi pratinjau bertanda tangan
 }
 
 # Nilai yang diizinkan untuk pengaturan berbentuk pilihan.

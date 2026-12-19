@@ -64,6 +64,7 @@ class ShellManager(QObject):
         self._peek_tick.timeout.connect(self._on_peek_tick)
         self._rebuild_soon = QTimer(self, singleShot=True, interval=500)
         self._rebuild_soon.timeout.connect(self._restart)
+        self._rebuild_reason = ""
         app = QGuiApplication.instance()
         app.screenAdded.connect(lambda _s: self._screens_changed())
         app.screenRemoved.connect(self._on_screen_removed)
@@ -80,13 +81,17 @@ class ShellManager(QObject):
             return [primary] + [s for s in app.screens() if s is not primary]
         return [app.primaryScreen()] if app.primaryScreen() is not None else []
 
-    def apply_config(self, force: bool = False):
+    def apply_config(self, force: bool = False, reason: str = "pengaturan"):
+        """Alasan dicatat di log: memudahkan melacak kenapa taskbar asli sempat muncul."""
         want = self.config["taskbar_aktif"]
         if want and (force or not self.active):
+            log.info("taskbar pengganti %s: %s", "disusun ulang" if self.active else "dinyalakan",
+                     reason)
             if self.active:
                 self.disable()
             self.enable()
         elif not want and self.active:
+            log.info("taskbar pengganti dimatikan: %s", reason)
             self.disable()
 
     def enable(self):
@@ -152,7 +157,7 @@ class ShellManager(QObject):
         w.icon_reset_requested.connect(self.custom.reset)
         w.message.connect(self.notify)
         w.emergency.connect(self.emergency)
-        w.explorer_restarted.connect(self._rebuild_soon.start)
+        w.explorer_restarted.connect(lambda: self._rebuild_later("Explorer dimulai ulang"))
         w.peek_requested.connect(lambda w=w: self.toggle_peek(w))
         w.set_peek_visual(self.peeking)
         w.start_requested.connect(self.toggle_start)
@@ -321,16 +326,22 @@ class ShellManager(QObject):
             w.deleteLater()
         self.windows.clear()
 
+    def _rebuild_later(self, reason: str):
+        if self.active:
+            self._rebuild_reason = reason
+            self._rebuild_soon.start()
+
     def _restart(self):
         """Explorer dimulai ulang atau susunan monitor berubah: pasang ulang dari awal."""
         if self.active:
-            log.info("memasang ulang taskbar pengganti")
+            log.info("taskbar pengganti disusun ulang: %s", self._rebuild_reason or "tanpa alasan")
             self.disable()
             self.enable()
 
     def _screens_changed(self):
-        if self.active:
-            self._rebuild_soon.start()
+        from PySide6.QtGui import QGuiApplication
+        n = len(QGuiApplication.screens())
+        self._rebuild_later(f"susunan monitor berubah ({len(self.windows)} -> {n} monitor)")
 
     def _on_screen_removed(self, screen):
         w = self.windows.pop(screen, None)
@@ -340,6 +351,7 @@ class ShellManager(QObject):
         self._screens_changed()
 
     def emergency(self):
+        log.info("taskbar pengganti dimatikan: Ctrl+Alt+Shift+T")
         self.config["taskbar_aktif"] = False
         self.config.save()
         self.disable()

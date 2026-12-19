@@ -95,9 +95,42 @@ def parse_start_apps(text: str) -> list[AppItem]:
     return out
 
 
-def store_apps(timeout: float = 15) -> list[AppItem]:
+def store_items(pairs) -> list[AppItem]:
+    """[(nama, AppID)] -> aplikasi Store (AppID berisi "!"); desktop sudah dari .lnk."""
+    out = []
+    for name, app_id in pairs:
+        name, app_id = str(name or ""), str(app_id or "")
+        if name and "!" in app_id and not skip_name(name):
+            out.append(AppItem(name, f"shell:AppsFolder\\{app_id}"))
+    return out
+
+
+_source_logged = False
+
+
+def store_apps(timeout: float = 15, shell_list=None) -> list[AppItem]:
+    """Aplikasi Store. Utama: shell Windows (AppsFolder, tanpa PowerShell). Cadangan:
+    Get-StartApps (PowerShell), kalau jalur shell gagal atau kosong."""
+    global _source_logged
+    if sys.platform != "win32" and shell_list is None:
+        return []
+    try:
+        from . import appsfolder
+        items = store_items((shell_list or appsfolder.list_apps)())
+        if items:
+            if not _source_logged:
+                _source_logged = True
+                log.info("%d aplikasi Store dibaca lewat shell (AppsFolder)", len(items))
+            return items
+        log.info("AppsFolder tidak berisi aplikasi Store; mencoba Get-StartApps")
+    except Exception:
+        log.exception("AppsFolder gagal dibaca; mencoba Get-StartApps")
     if sys.platform != "win32":
         return []
+    return _store_apps_powershell(timeout)
+
+
+def _store_apps_powershell(timeout: float) -> list[AppItem]:
     try:
         r = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",

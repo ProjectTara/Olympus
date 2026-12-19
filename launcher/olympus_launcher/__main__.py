@@ -43,6 +43,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--dev", action="store_true", help="izinkan --remote dan --trusted-keys")
     p.add_argument("--remote", default=None)
     p.add_argument("--trusted-keys", type=Path, default=None)
+    p.add_argument("--pratinjau", action="store_true",
+                   help="ikut versi pratinjau bertanda tangan (pilihan pengguna di tray)")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run")
     sub.add_parser("check")
@@ -81,7 +83,7 @@ def main(argv=None) -> int:
 
     if args.cmd == "check":
         try:
-            info = update.check(remote, current, layout.read_bad())
+            info = update.check(remote, current, layout.read_bad(), previews=args.pratinjau)
         except Exception as e:
             log.exception("cek update gagal")
             return _emit({"status": "error", "message": str(e)})
@@ -93,12 +95,23 @@ def main(argv=None) -> int:
         try:
             keys = trusted_keys(args.trusted_keys if args.dev else None)
             dest = update.prepare(layout, remote, update.UpdateInfo(args.tag, args.sha), current,
-                                  keys, require_runtime=layout.runtimes.is_dir())
+                                  keys, require_runtime=layout.runtimes.is_dir(),
+                                  previews=args.pratinjau)
         except Exception as e:
             log.exception("menyiapkan %s gagal", args.tag)
             return _emit({"status": "error", "tag": args.tag, "message": str(e)})
         return _emit({"status": "ready", "tag": args.tag, "path": str(dest)})
     return 2
+
+
+def _crash_note(layout, text: str):
+    """Baris bertanggal di logs/crash.log (galat fatal di atasnya terjadi sebelum waktu ini)."""
+    import time
+    try:
+        with open(layout.logs / "crash.log", "a", encoding="utf-8") as f:
+            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} peluncur: {text}\n")
+    except OSError:
+        pass
 
 
 def _run_app(layout: Layout) -> int:
@@ -118,6 +131,9 @@ def _run_app(layout: Layout) -> int:
     rc = 1
     if proc is not None:
         rc, hung = hang.watch(proc, layout.state / hang.HEARTBEAT)
+        if rc not in (0, EXIT_RESTART):
+            _crash_note(layout, f"aplikasi berhenti dengan kode {rc} (0x{rc & 0xFFFFFFFF:08X})"
+                        + (", macet" if hung else ""))
         if hung:
             h = layout.read_health()
             if h.get("version") == version and h.get("healthy"):

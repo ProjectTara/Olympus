@@ -65,3 +65,13 @@ def test_report_has_version_state_logs_and_hides_user(tmp_path, monkeypatch):
     assert "Taskbar Olympus: aktif" in text and "tombol_win_mulai" in text
     assert "baris lama" in text and "yosaria" not in text.lower() and "<disamarkan>" in text
     assert "crash.log" in text
+
+
+def test_crash_log_gets_timestamps(tmp_path):
+    import re
+    from olympus import diag
+    diag.enable_crash_log(tmp_path)
+    diag.crash_note("keluar dengan kode 0")
+    text = (tmp_path / "crash.log").read_text(encoding="utf-8")
+    assert re.search(r"=== mulai \d{4}-\d\d-\d\d \d\d:\d\d:\d\d", text)
+    assert re.search(r"--- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d keluar dengan kode 0", text)

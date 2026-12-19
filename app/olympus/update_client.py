@@ -48,9 +48,14 @@ def _call(*cmd: str, timeout: int = 600) -> dict:
     return data if isinstance(data, dict) else {"status": "error", "message": "keluaran salah"}
 
 
-def check() -> dict:
-    return _call("check", timeout=120)
+def _channel(previews: bool) -> tuple[str, ...]:
+    return ("--pratinjau",) if previews else ()
 
 
-def prepare(tag: str, sha: str) -> dict:
-    return _call("prepare", tag, sha)
+def check(previews: bool = False) -> dict:
+    """previews: "Ikut versi pratinjau" (tetap wajib bertanda tangan, diperiksa peluncur)."""
+    return _call(*_channel(previews), "check", timeout=120)
+
+
+def prepare(tag: str, sha: str, previews: bool = False) -> dict:
+    return _call(*_channel(previews), "prepare", tag, sha)

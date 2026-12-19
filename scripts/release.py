@@ -92,6 +92,28 @@ def ci_verdict(runs: list[dict], required=REQUIRED_WORKFLOWS) -> tuple[bool, str
     return (not problems, "; ".join(problems) or "semua hijau")
 
 
+CI_WAIT_S = 20 * 60
+
+
+def wait_for_ci(commit: str, timeout: float = CI_WAIT_S, interval: float = 20,
+                fetch=None, sleep=time.sleep, clock=time.monotonic) -> str:
+    """Tunggu CI dan Installer pratinjau commit ini selesai. Gagal = berhenti; berjalan = tunggu."""
+    fetch = fetch or (lambda: github(f"actions/runs?head_sha={commit}&per_page=50")["workflow_runs"])
+    end = clock() + timeout
+    while True:
+        ok, detail = ci_verdict(fetch())
+        if ok:
+            return detail
+        waiting = all(p.split(": ", 1)[-1].startswith(("masih", "belum jalan"))
+                      for p in detail.split("; "))
+        if not waiting:
+            raise ReleaseError(f"CI tidak hijau: {detail}")
+        if clock() >= end:
+            raise ReleaseError(f"CI belum selesai setelah {timeout / 60:.0f} menit: {detail}")
+        print(f"menunggu CI ({detail})…", flush=True)
+        sleep(interval)
+
+
 PREVIEW_TAG = "pratinjau"
 CHECKLIST = ROOT / "docs" / "UJI-PRATINJAU.md"
 
@@ -229,9 +251,7 @@ def release(tag: str, trial: bool) -> int:
     print(f"kunci {key.hex()[:16]}… termasuk {len(keys)} kunci tepercaya")
 
     step("CI untuk commit ini")
-    ok, detail = ci_verdict(github(f"actions/runs?head_sha={commit}&per_page=50")["workflow_runs"])
-    if not ok:
-        raise ReleaseError(f"CI belum hijau: {detail}")
+    detail = wait_for_ci(commit)
     print(detail)
 
     step("Uji tangan versi pratinjau")
@@ -315,9 +335,7 @@ def preview_release(trial: bool) -> int:
     print(f"commit {commit[:12]} di {BRANCH}")
 
     step("CI dan build pratinjau untuk commit ini")
-    ok, detail = ci_verdict(github(f"actions/runs?head_sha={commit}&per_page=50")["workflow_runs"])
-    if not ok:
-        raise ReleaseError(f"CI belum hijau: {detail}")
+    detail = wait_for_ci(commit)
     rel = github(f"releases/tags/{PREVIEW_TAG}")
     m = re.search(r"\b(v\d+\.\d+\.\d+)-pratinjau\.\d+\b", rel.get("name") or "")
     if not m:

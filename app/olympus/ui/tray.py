@@ -103,6 +103,12 @@ class TrayApp:
         self.act_auto.setCheckable(True)
         self.act_auto.setChecked(autostart.is_enabled())
         self.act_auto.toggled.connect(self.set_autostart)
+        self.act_preview = perangkat.addAction("Ikut versi pratinjau")
+        self.act_preview.setCheckable(True)
+        self.act_preview.setChecked(self.config["ikut_pratinjau"])
+        self.act_preview.setToolTip("Tetap wajib bertanda tangan. Dilepas: tidak turun versi, "
+                                    "menunggu rilis resmi berikutnya.")
+        self.act_preview.toggled.connect(self.set_previews)
         perangkat.addSeparator()
         perangkat.addAction("Ekspor pengaturan…").triggered.connect(self.export_settings)
         perangkat.addAction("Impor pengaturan…").triggered.connect(self.import_settings)
@@ -122,6 +128,14 @@ class TrayApp:
     @property
     def icons(self):
         return self.shell.custom if self.shell is not None else None
+
+    def set_previews(self, on: bool):
+        self.config["ikut_pratinjau"] = bool(on)
+        self.config.save()
+        self._message("Cek update juga melihat versi pratinjau bertanda tangan." if on else
+                      "Hanya rilis resmi. Versi sekarang tetap dipakai sampai rilis resmi berikutnya.")
+        if on:
+            self.check(manual=True)
 
     def set_autostart(self, on: bool):
         if not autostart.set_enabled(on, self.layout.home):
@@ -165,7 +179,7 @@ class TrayApp:
         if self.notches is not None:
             self.notches.apply_config()
         if self.shell is not None:
-            self.shell.apply_config(force=True)
+            self.shell.apply_config(force=True, reason="pengaturan dimuat ulang (wizard/impor)")
         self.build_menu()
 
     def show_welcome(self):
@@ -187,7 +201,7 @@ class TrayApp:
         self.config[key] = value
         self.config.save()
         if key == "monitor_taskbar":
-            self.shell.apply_config(force=True)
+            self.shell.apply_config(force=True, reason=f"monitor taskbar diubah ke {value}")
         elif key in ("ukuran_taskbar", "posisi_ikon_taskbar", "taskbar_sembunyi_otomatis",
                      "jam_taskbar_detik"):
             self.shell.apply_look()
@@ -199,7 +213,8 @@ class TrayApp:
                             "untuk mengembalikan taskbar Windows.")
                 self.config["sudah_lihat_petunjuk_taskbar"] = True
                 self.config.save()
-            self.shell.apply_config()
+            self.shell.apply_config(reason="Ganti taskbar Windows " + ("dinyalakan" if value
+                                                                         else "dimatikan"))
         else:
             self.notches.apply_config()
 
@@ -251,7 +266,8 @@ class TrayApp:
             return
         self.busy = True
         self.act_check.setEnabled(False)
-        threading.Thread(target=lambda: self.bridge.checked.emit(update_client.check(), manual),
+        previews = self.config["ikut_pratinjau"]
+        threading.Thread(target=lambda: self.bridge.checked.emit(update_client.check(previews), manual),
                          daemon=True).start()
 
     def _on_checked(self, result: dict, manual: bool):
@@ -264,7 +280,8 @@ class TrayApp:
                     yes="Unduh sekarang", no="Nanti"):
                 threading.Thread(
                     target=lambda: self.bridge.prepared.emit(
-                        update_client.prepare(tag, result["sha"])), daemon=True).start()
+                        update_client.prepare(tag, result["sha"], self.config["ikut_pratinjau"])),
+                         daemon=True).start()
                 return
         elif manual and status == "none":
             self.notify(f"{APP_NAME} {VERSION} sudah versi terbaru.")

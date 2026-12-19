@@ -5,6 +5,21 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Ditambahkan
+- Tray > Perangkat ini > **Ikut versi pratinjau**: Cek update juga menawarkan versi pratinjau
+  (tetap wajib bertanda tangan). Dilepas: tidak turun versi, menunggu rilis resmi berikutnya.
+  Pilihan ini per perangkat (tidak ikut ekspor pengaturan).
+- Lisensi MIT (`LICENSE`), syarat tanda tangan kode gratis untuk proyek open source.
+
+### Diubah
+- Daftar aplikasi Store dibaca lewat shell Windows (AppsFolder), tanpa PowerShell; Get-StartApps
+  hanya cadangan. Di PC kantor yang membatasi PowerShell, ikon dan pin aplikasi Store tetap jalan.
+- `release.py` menunggu CI selesai (maks 20 menit) alih-alih langsung berhenti.
+- `crash.log` diberi penanda waktu (setiap 30 menit, saat keluar, dan saat peluncur melihat
+  aplikasi berhenti tidak normal). Alasan taskbar dinyalakan/disusun ulang/dimatikan dicatat.
+- Panggilan Windows yang mengembalikan handle wajib punya restype (dicek tes); FindWindowW/
+  FindWindowExW di peluncur dan boot diperbaiki.
+
 ### Diperbaiki
 - `release.py` tidak lagi berhenti dengan "CI masih in_progress" setelah menandatangani
   pratinjau: push tag tidak menjalankan CI ulang, dan hanya run dari cabang main yang dihitung.

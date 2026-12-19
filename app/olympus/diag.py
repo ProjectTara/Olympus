@@ -78,6 +78,7 @@ class StallWatchdog:
     def _run(self):
         reported_at = None       # waktu mulai macet yang sudah dicatat
         last_beat = 0.0
+        last_mark = time.monotonic()
         prev_wall = time.time()
         while not self._stop.wait(self.check_s):
             now, wall = time.monotonic(), time.time()
@@ -97,6 +98,9 @@ class StallWatchdog:
                 self.longest = max(self.longest, dur)
                 log.warning("thread GUI merespons lagi setelah %.1f detik", dur)
                 reported_at = None
+            if now - last_mark >= CRASH_MARK_EVERY_S:
+                last_mark = now
+                crash_note("masih berjalan")
             if now - last_beat >= self.beat_every_s:
                 last_beat = now
                 self._write_beat()
@@ -115,6 +119,18 @@ class StallWatchdog:
 
 
 _crash_file = None
+CRASH_MARK_EVERY_S = 30 * 60   # penanda waktu di crash.log (faulthandler tidak menulis waktu)
+
+
+def crash_note(text: str):
+    """Baris bertanggal di crash.log, supaya galat di antaranya bisa dicocokkan dengan log lain."""
+    if _crash_file is None:
+        return
+    try:
+        _crash_file.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {text}\n")
+        _crash_file.flush()
+    except (OSError, ValueError):
+        pass
 
 
 def enable_crash_log(logs_dir: Path):

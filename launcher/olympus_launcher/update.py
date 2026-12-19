@@ -32,23 +32,24 @@ class UpdateInfo:
     sha: str
 
 
-def allowed_tag(tag: str, current: str) -> Version | None:
+def allowed_tag(tag: str, current: str, previews: bool = False) -> Version | None:
     """Versi tag yang boleh dipasang di atas `current`.
 
-    Instalasi resmi hanya menerima tag rilis vX.Y.Z. Instalasi pratinjau juga menerima tag
-    pratinjau vX.Y.Z-pratinjau.N. Keduanya wajib bertanda tangan (diperiksa di prepare)."""
+    Instalasi resmi hanya menerima tag rilis vX.Y.Z, kecuali pengguna memilih "Ikut versi
+    pratinjau" (`previews`). Instalasi pratinjau selalu juga menerima tag pratinjau
+    vX.Y.Z-pratinjau.N. Semuanya wajib bertanda tangan (diperiksa di prepare)."""
     cur = Version.parse_installed(current) if current else None
-    if cur is not None and cur.is_preview:
+    if previews or (cur is not None and cur.is_preview):
         return Version.parse_installed(tag)
     return Version.parse_tag(tag)
 
 
-def check(remote: str, current: str, bad: set[str]) -> UpdateInfo | None:
+def check(remote: str, current: str, bad: set[str], previews: bool = False) -> UpdateInfo | None:
     """Tag tertinggi yang boleh dipasang, lebih baru dari `current`, dan tidak ditandai buruk."""
     cur = Version.parse_installed(current) if current else None
     best: tuple[Version, str, str] | None = None
     for tag, sha in fetch.list_release_tags(remote).items():
-        v = allowed_tag(tag, current)
+        v = allowed_tag(tag, current, previews)
         if v is None or tag in bad or (cur is not None and v <= cur):
             continue
         if best is None or v > best[0]:
@@ -68,9 +69,9 @@ def find_runtime(layout: Layout, runtime_id: str) -> Path | None:
 
 
 def prepare(layout: Layout, remote: str, info: UpdateInfo, current: str,
-            keys: list[bytes], require_runtime: bool = True) -> Path:
+            keys: list[bytes], require_runtime: bool = True, previews: bool = False) -> Path:
     """Ambil dan verifikasi `info`, salin ke versions/<tag>, lalu tulis penunjuk pending."""
-    new_v, cur_v = allowed_tag(info.tag, current), Version.parse_installed(current)
+    new_v, cur_v = allowed_tag(info.tag, current, previews), Version.parse_installed(current)
     if new_v is None:
         raise UpdateError(f"nama tag bukan rilis (atau pratinjau di instalasi resmi): {info.tag}")
     if cur_v is not None and new_v <= cur_v:

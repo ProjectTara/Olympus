@@ -238,3 +238,7 @@ Untuk mengulang dari awal: `python scripts\dev_trial.py setup --ulang`.
 ## Rilis resmi
 
 Rilis resmi adalah tag `vX.Y.Z` yang ditandatangani di perangkat pemilik kunci. Panduan lengkap: [`docs/RILIS.md`](docs/RILIS.md).
+
+## Lisensi
+
+MIT, lihat [LICENSE](LICENSE).

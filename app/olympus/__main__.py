@@ -55,7 +55,7 @@ def main() -> int:
     # sendiri saat WM_ENDSESSION. Dua jalur ini dipakai bersama supaya tidak bergantung satu.
     app.commitDataRequest.connect(lambda _mgr: session_filter.handle(0x0011, 0))
     QTimer.singleShot(0, watchdog.start)
-    shell.apply_config()
+    shell.apply_config(reason="Olympus mulai")
     smoke = bool(os.environ.get("OLYMPUS_SMOKE_TEST"))
     if not config.existed and not smoke:
         QTimer.singleShot(800, tray.show_welcome)      # perangkat baru: wizard pertama kali
@@ -68,6 +68,7 @@ def main() -> int:
         QTimer.singleShot(1000, lambda: app.exit(0))
 
     rc = app.exec()
+    diag.crash_note(f"keluar dengan kode {rc}")
     shell.shutdown()          # selalu kembalikan taskbar asli sebelum keluar (paling awal)
     session_filter.app_closing()
     app.removeNativeEventFilter(session_filter)

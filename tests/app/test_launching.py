@@ -75,3 +75,28 @@ def test_real_appsfolder_icon(qapp_shell=None):
         pytest.skip("tidak ada aplikasi Store di mesin ini")
     img = shellicon.icon_image("shell:AppsFolder\\" + ids[0], 96)
     assert img is not None and not img.isNull()
+
+
+def test_store_apps_from_shell_without_powershell(monkeypatch):
+    from olympus.shell import apps
+    pairs = [("Claude", "Claude_pzs8sxrjxfjjc!Claude"), ("Notepad", r"{1AC14E77}\notepad.exe"),
+             ("ChatGPT", "OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT")]
+    items = apps.store_apps(shell_list=lambda: pairs)
+    assert [i.launch for i in items] == [r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude",
+                                         r"shell:AppsFolder\OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0!ChatGPT"]
+
+    def broken():
+        raise OSError("AppsFolder tidak bisa dibaca")
+    called = []
+    monkeypatch.setattr(apps, "_store_apps_powershell", lambda t: called.append(t) or [])
+    monkeypatch.setattr(apps.sys, "platform", "win32")
+    assert apps.store_apps(shell_list=broken) == [] and called      # cadangan: PowerShell
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="Windows")
+def test_real_appsfolder_matches_get_startapps():
+    from olympus.shell import apps, appsfolder
+    shell = {a for _n, a in appsfolder.list_apps() if "!" in a}
+    ps = {i.launch.split("\\", 1)[1] for i in apps._store_apps_powershell(30)}
+    assert shell, "AppsFolder kosong"
+    assert ps <= shell or len(ps & shell) >= 0.9 * len(ps), (sorted(ps - shell)[:5])

@@ -17,7 +17,7 @@ from .config import DEFAULTS, _valid
 FORMAT = "olympus-pengaturan"
 FORMAT_VERSION = 1
 # Penanda status per perangkat; tidak ikut dipindah.
-LOCAL_ONLY = {"sudah_lihat_petunjuk", "sudah_lihat_petunjuk_taskbar"}
+LOCAL_ONLY = {"sudah_lihat_petunjuk", "sudah_lihat_petunjuk_taskbar", "ikut_pratinjau"}
 
 
 class TransferError(Exception):

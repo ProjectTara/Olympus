@@ -259,6 +259,10 @@ class Boot:
                             ("uEdge", wt.UINT), ("rc", wt.RECT), ("lParam", wt.LPARAM)]
 
             user32 = ctypes.windll.user32
+            user32.FindWindowW.restype = wt.HWND        # handle utuh 64-bit
+            user32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
+            user32.FindWindowExW.restype = wt.HWND
+            user32.FindWindowExW.argtypes = [wt.HWND, wt.HWND, wt.LPCWSTR, wt.LPCWSTR]
             tray = user32.FindWindowW("Shell_TrayWnd", None)
             if tray:
                 user32.ShowWindow(tray, 5)

@@ -21,6 +21,8 @@ def restore_taskbar(state_dir=None) -> int:
     from ctypes import wintypes
 
     user32 = ctypes.windll.user32
+    user32.FindWindowW.restype = wintypes.HWND          # handle utuh 64-bit (tests/test_ctypes_rules)
+    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
     shown = 0
     hwnd = user32.FindWindowW("Shell_TrayWnd", None)
     if hwnd:
@@ -106,7 +108,9 @@ def _restore_autohide(state_dir):
             ("SHAppBarMessage", ctypes.windll.shell32))
         d = APPBARDATA()
         d.cbSize = ctypes.sizeof(d)
-        d.hWnd = ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None)
+        find = ctypes.windll.user32.FindWindowW
+        find.restype, find.argtypes = wintypes.HWND, [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        d.hWnd = find("Shell_TrayWnd", None)
         d.lParam = 1 if original else 0     # ABS_AUTOHIDE
         sh_appbar(10, ctypes.addressof(d))  # ABM_SETSTATE
     path.unlink(missing_ok=True)

@@ -145,3 +145,23 @@ def test_ci_verdict_ignores_runs_from_tag_pushes():
             {"name": "CI", "status": "in_progress", "conclusion": None,
              "head_branch": "v1.1.0-pratinjau.50", "created_at": "2"}]
     assert release.ci_verdict(runs) == (True, "semua hijau")
+
+
+def test_wait_for_ci_waits_then_passes_and_stops_on_failure():
+    def run(name, status, concl=None):
+        return {"name": name, "status": status, "conclusion": concl, "head_branch": "main",
+                "created_at": "1"}
+    seq = [[run("CI", "in_progress"), run("Installer pratinjau", "queued")],
+           [run("CI", "completed", "success"), run("Installer pratinjau", "in_progress")],
+           [run("CI", "completed", "success"), run("Installer pratinjau", "completed", "success")]]
+    slept = []
+    assert release.wait_for_ci("x", fetch=lambda: seq.pop(0), sleep=slept.append) == "semua hijau"
+    assert len(slept) == 2
+    with pytest.raises(release.ReleaseError, match="tidak hijau"):
+        release.wait_for_ci("x", fetch=lambda: [run("CI", "completed", "failure"),
+                                                run("Installer pratinjau", "completed", "success")],
+                            sleep=slept.append)
+    t = iter(range(0, 10000, 600))
+    with pytest.raises(release.ReleaseError, match="belum selesai"):
+        release.wait_for_ci("x", fetch=lambda: [run("CI", "in_progress")], sleep=lambda s: None,
+                            clock=lambda: next(t))

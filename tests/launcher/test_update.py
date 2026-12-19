@@ -25,9 +25,9 @@ def layout(tmp_path):
     return Layout(tmp_path / "home").ensure()
 
 
-def _prepare(layout, source, tag, sha, keys, current="v1.0.0"):
+def _prepare(layout, source, tag, sha, keys, current="v1.0.0", previews=False):
     return update.prepare(layout, source.url, UpdateInfo(tag, sha), current, keys,
-                          require_runtime=False)
+                          require_runtime=False, previews=previews)
 
 
 def test_happy_path(layout, source, key, trusted):
@@ -71,6 +71,16 @@ def test_signed_preview_tags_only_for_preview_installs(layout, source, key, trus
     assert info == UpdateInfo("v1.1.0-pratinjau.40", sha)
     _prepare(layout, source, info.tag, info.sha, trusted, current="v1.1.0-pratinjau.37")
     assert layout.read_pointer("pending") == "v1.1.0-pratinjau.40"
+
+
+def test_official_install_can_opt_in_to_signed_previews(layout, source, key, trusted):
+    source.commit(version_files("v1.1.1-pratinjau.3"))
+    sha = source.release("v1.1.1-pratinjau.3", key)
+    assert update.check(source.url, "v1.1.0", set()) is None                 # bawaan: tidak
+    info = update.check(source.url, "v1.1.0", set(), previews=True)          # "Ikut versi pratinjau"
+    assert info == UpdateInfo("v1.1.1-pratinjau.3", sha)
+    _prepare(layout, source, info.tag, info.sha, trusted, current="v1.1.0", previews=True)
+    assert layout.read_pointer("pending") == "v1.1.1-pratinjau.3"
 
 
 def test_unsigned_preview_tag_is_rejected(layout, source, key, trusted):
