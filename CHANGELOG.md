@@ -5,6 +5,10 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki
+- `release.py` tidak lagi berhenti dengan "CI masih in_progress" setelah menandatangani
+  pratinjau: push tag tidak menjalankan CI ulang, dan hanya run dari cabang main yang dihitung.
+
 ## [1.1.0] - 2026-12-18
 
 Diuji sebagai build pratinjau `v1.1.0-pratinjau.N` di laptop sehari-hari. Termasuk

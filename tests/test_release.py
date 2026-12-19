@@ -135,3 +135,13 @@ def test_preview_mode_arguments(capsys):
     assert release.main([]) == 1 and "--pratinjau" in capsys.readouterr().err
     assert release.main(["--pratinjau", "v1.1.0"]) == 1
     assert "tidak memakai nama tag" in capsys.readouterr().err
+
+
+def test_ci_verdict_ignores_runs_from_tag_pushes():
+    runs = [{"name": "CI", "status": "completed", "conclusion": "success", "head_branch": "main",
+             "created_at": "1"},
+            {"name": "Installer pratinjau", "status": "completed", "conclusion": "success",
+             "head_branch": "main", "created_at": "1"},
+            {"name": "CI", "status": "in_progress", "conclusion": None,
+             "head_branch": "v1.1.0-pratinjau.50", "created_at": "2"}]
+    assert release.ci_verdict(runs) == (True, "semua hijau")

@@ -77,6 +77,8 @@ def ci_verdict(runs: list[dict], required=REQUIRED_WORKFLOWS) -> tuple[bool, str
     """Semua workflow wajib punya run terbaru yang selesai dan sukses untuk commit ini."""
     latest: dict[str, dict] = {}
     for r in sorted(runs, key=lambda r: r.get("created_at", "")):
+        if r.get("head_branch") and r.get("head_branch") != BRANCH:
+            continue          # run dari push tag (pratinjau/rilis) untuk commit yang sama
         latest[r.get("name", "")] = r
     problems = []
     for name in required:

@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: ["**"]   # push tag (rilis/pratinjau) tidak menjalankan CI ulang untuk commit yang sama
   pull_request:
 
 jobs:
