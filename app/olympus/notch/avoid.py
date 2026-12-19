@@ -30,6 +30,16 @@ def covers(window: Rect, monitor: Rect) -> bool:
             and window[2] >= monitor[2] and window[3] >= monitor[3])
 
 
+def is_fullscreen(covers_monitor: bool, zoomed: bool, has_caption: bool) -> bool:
+    """Layar penuh: jendela menutupi seluruh monitor DAN bukan sekadar dimaksimalkan.
+
+    Jendela maksimal biasa (punya bilah judul) tidak dihitung, walaupun menutupi monitor saat
+    taskbar disembunyikan. Video layar penuh di browser (Chrome/Brave/Edge) tetap tercatat
+    "maksimal" kalau sebelumnya dimaksimalkan, tapi bilah judulnya (WS_CAPTION) dilepas:
+    itu layar penuh (laporan 19 Des 2026: pulau tetap tampil di atas video)."""
+    return covers_monitor and (not zoomed or not has_caption)
+
+
 def centered_top(monitor: Rect, width: int, height: int) -> Rect:
     """Kotak selebar `width` di tengah atas `monitor` (semua dalam piksel fisik)."""
     left = monitor[0] + (monitor[2] - monitor[0] - width) // 2
@@ -70,6 +80,12 @@ if sys.platform == "win32":
     _user32.MonitorFromWindow.restype = wt.HMONITOR
     _user32.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
     _user32.GetForegroundWindow.restype = wt.HWND
+    _user32.GetWindowLongW.restype = ctypes.c_long
+    _user32.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
+    GWL_STYLE, WS_CAPTION = -16, 0x00C00000
+
+    def _has_caption(hwnd) -> bool:
+        return (_user32.GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION
     _user32.SetWinEventHook.restype = wt.HANDLE
 
     WINEVENTPROC = ctypes.WINFUNCTYPE(None, wt.HANDLE, wt.DWORD, wt.HWND, wt.LONG, wt.LONG,
@@ -171,8 +187,9 @@ if sys.platform == "win32":
             # Layar penuh dihitung per monitor: video layar penuh di monitor 2
             # tidak menyembunyikan notch di monitor 1. Jendela yang dimaksimalkan
             # (IsZoomed) bukan layar penuh walaupun menutupi monitor tanpa taskbar.
-            fullscreen = presenting or (same and not ignored and not _user32.IsZoomed(hwnd)
-                                        and covers(fg, monitor_rect(self._notch)))
+            fullscreen = presenting or (same and not ignored and is_fullscreen(
+                covers(fg, monitor_rect(self._notch)), bool(_user32.IsZoomed(hwnd)),
+                _has_caption(hwnd)))
             return decide(fg, self._normal_rect(), same_monitor=same,
                           fullscreen=fullscreen, ignored=ignored)
 
@@ -189,12 +206,13 @@ if sys.platform == "win32":
         if presentation_mode():
             return True
         hwnd = _user32.GetForegroundWindow()
-        if not hwnd or _user32.IsZoomed(hwnd) or _cloaked(hwnd) or _class_name(hwnd) in IGNORED_CLASSES:
+        if not hwnd or _cloaked(hwnd) or _class_name(hwnd) in IGNORED_CLASSES:
             return False
         if (_user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
                 != _user32.MonitorFromWindow(own_hwnd, MONITOR_DEFAULTTONEAREST)):
             return False
-        return covers(_frame_rect(hwnd), monitor_rect(own_hwnd))
+        return is_fullscreen(covers(_frame_rect(hwnd), monitor_rect(own_hwnd)),
+                             bool(_user32.IsZoomed(hwnd)), _has_caption(hwnd))
 
 else:
     WinAvoider = None

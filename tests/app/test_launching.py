@@ -100,3 +100,11 @@ def test_real_appsfolder_matches_get_startapps():
     ps = {i.launch.split("\\", 1)[1] for i in apps._store_apps_powershell(30)}
     assert shell, "AppsFolder kosong"
     assert ps <= shell or len(ps & shell) >= 0.9 * len(ps), (sorted(ps - shell)[:5])
+
+
+def test_fullscreen_rule_browser_video_vs_maximized_window():
+    from olympus.notch.avoid import is_fullscreen
+    assert is_fullscreen(True, zoomed=False, has_caption=False)      # game / video layar penuh
+    assert is_fullscreen(True, zoomed=True, has_caption=False)       # video browser dari jendela maksimal
+    assert not is_fullscreen(True, zoomed=True, has_caption=True)    # jendela maksimal biasa
+    assert not is_fullscreen(False, zoomed=False, has_caption=False) # tidak menutupi monitor
