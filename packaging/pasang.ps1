@@ -145,6 +145,7 @@ if ($Hapus) {
     if ($paksa) { Pulihkan-Taskbar }
     Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Olympus' -ErrorAction SilentlyContinue
     Remove-Item -Path $UninstKey -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path 'HKCU:\Software\Classes\AppUserModelId\ProjectTara.Olympus' -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($l in @("$Programs\Olympus.lnk", "$Programs\Hapus Olympus.lnk", "$Startup\Olympus.lnk", "$Desktop\Olympus.lnk")) {
         Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue
     }

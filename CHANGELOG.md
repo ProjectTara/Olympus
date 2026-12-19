@@ -10,6 +10,11 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   sebelumnya dimaksimalkan tetap tercatat "maksimal" saat layar penuh, jadi dikira jendela
   maksimal biasa. Kini layar penuh = menutupi monitor dan (tidak maksimal atau tanpa bilah judul).
 
+### Diperbaiki (notifikasi)
+- Notifikasi berjudul "Python": Olympus kini punya identitas aplikasi sendiri
+  (AppUserModelID `ProjectTara.Olympus`) dengan nama dan logo yang didaftarkan di registri
+  pengguna (HKCU, tanpa admin). Dihapus lagi saat Olympus dihapus.
+
 ### Ditambahkan
 - Tray > Perangkat ini > **Ikut versi pratinjau**: Cek update juga menawarkan versi pratinjau
   (tetap wajib bertanda tangan). Dilepas: tidak turun versi, menunggu rilis resmi berikutnya.

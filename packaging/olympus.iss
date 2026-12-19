@@ -62,10 +62,12 @@ Source: "..\build\Olympus\state\pending"; DestDir: "{app}\state"; Flags: ignorev
 [Registry]
 ; Hapus "jalan saat masuk Windows" (diatur aplikasi) saat uninstall; tidak membuat apa pun saat pasang.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Olympus"; Flags: uninsdeletevalue
+; Nama + ikon notifikasi (ditulis aplikasi, identity.py); dihapus saat uninstall.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\ProjectTara.Olympus"; Flags: uninsdeletekey dontcreatekey
 
 [Icons]
 ; Jalan saat masuk Windows diatur wizard pertama kali / menu tray (registry pengguna).
-Name: "{userprograms}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\olympus.ico"
+Name: "{userprograms}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\olympus.ico"; AppUserModelID: "ProjectTara.Olympus"
 Name: "{userdesktop}\Olympus"; Filename: "{app}\runtimes\base\pythonw.exe"; Parameters: """{app}\boot.pyw"""; WorkingDir: "{app}"; IconFilename: "{app}\olympus.ico"; Tasks: desktopicon
 
 [Run]

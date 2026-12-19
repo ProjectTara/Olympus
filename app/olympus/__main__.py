@@ -32,10 +32,15 @@ def main() -> int:
     from .shell.manager import ShellManager
     from .session import SessionEndFilter, SessionWindow
     from .ui.tray import TrayApp
+    from . import identity
 
+    # Sebelum jendela pertama: Windows mengenali proses ini sebagai "Olympus", bukan Python.
+    aumid_ok = identity.set_process_id()
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setQuitOnLastWindowClosed(False)
+    if aumid_ok:
+        identity.register(layout.state)     # nama + ikon notifikasi (registri pengguna)
     # Macet dicatat + heartbeat untuk peluncur. Mulai saat event loop berjalan (persiapan
     # jendela di bawah bukan macet). OLYMPUS_STALL_S: batas lebih ketat untuk uji beban CI.
     watchdog = diag.StallWatchdog(layout.state,
