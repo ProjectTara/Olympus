@@ -20,6 +20,9 @@ perbaikan v1.0.2 (tidak dirilis terpisah).
   `WindowsApps\<paket>_<versi>` berganti, path exe di pin basi. Exe aplikasi Store kini dibuka
   lewat `shell:AppsFolder\<AppID>` (selalu versi terpasang), pin diperbarui ke bentuk itu,
   dan aplikasi Store dikenali per keluarga paket sehingga titik "sedang berjalan" tetap cocok.
+- Aplikasi Store (mis. Claude, ChatGPT) tampil dengan ikon jendela umum (kotak putih bergaris
+  biru): ikon diambil dari exe di WindowsApps, yang tidak diberikan Windows. Kini lewat
+  `shell:AppsFolder\<AppID>`, sama dengan Menu Mulai.
 - Pin yang gagal dibuka kini memberi pesan (dengan saran Lepas sematan), bukan diam saja.
 - Saat PC dimatikan, dimulai ulang, atau keluar akun, Windows menghentikan Olympus sebelum
   taskbar asli dikembalikan. Kini Olympus mengembalikan taskbar asli (dan sembunyi otomatis

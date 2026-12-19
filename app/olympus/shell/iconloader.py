@@ -26,7 +26,7 @@ class IconLoader(QObject):
 
     def __init__(self, load=None):
         super().__init__()
-        self._load = load or (lambda src: shellicon.icon_image(src, SIZE))
+        self._load = load or (lambda src: shellicon.icon_image(store_icon_source(src), SIZE))
         self._cache: dict[str, QImage | None] = {}
         self._queued: set[str] = set()
         self._lock = threading.Lock()
@@ -67,6 +67,25 @@ class IconLoader(QObject):
                 self._cache[source] = img if img is not None and not img.isNull() else None
                 self._queued.discard(source)
             self.ready.emit(source)       # antar-thread: diantrekan ke thread GUI
+
+
+def store_icon_source(source: str, ids=None) -> str:
+    """Exe aplikasi Store di WindowsApps -> shell:AppsFolder\\<AppID>.
+
+    Windows tidak memberi ikon dari exe di WindowsApps (yang keluar ikon jendela umum: kotak
+    putih bergaris biru, laporan 19 Des 2026 untuk Claude dan ChatGPT). Lewat AppsFolder,
+    ikonnya sama dengan di Menu Mulai. Dipanggil di thread ikon (Get-StartApps bisa ~1 detik,
+    hasilnya disimpan 10 menit di launching.py)."""
+    from . import launching
+    from .model import package_family
+    if not package_family(source):
+        return source
+    try:
+        aumid = launching.aumid_for(source, (ids or launching.store_app_ids)())
+    except Exception:
+        log.exception("AppID untuk ikon gagal dicari: %s", source)
+        return source
+    return f"shell:AppsFolder\\{aumid}" if aumid else source
 
 
 _shared: IconLoader | None = None

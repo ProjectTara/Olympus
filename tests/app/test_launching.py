@@ -54,3 +54,24 @@ def test_real_start_apps_resolve():
     name, pub = fam.rsplit("_", 1)
     fake = rf"C:\Program Files\WindowsApps\{name}_1.0.0.0_x64__{pub}\{app}.exe"
     assert launching.resolve(fake).lower().startswith(f"shell:appsfolder\\{fam.lower()}!")
+
+
+def test_store_exe_icon_comes_from_appsfolder():
+    from olympus.shell.iconloader import store_icon_source
+    ids = lambda: IDS  # noqa: E731
+    assert store_icon_source(NEW, ids) == r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude"
+    assert store_icon_source(r"C:\Windows\notepad.exe", ids) == r"C:\Windows\notepad.exe"
+    gone = r"C:\Program Files\WindowsApps\Gone_1.0.0.0_x64__zzz\gone.exe"
+    assert store_icon_source(gone, ids) == gone            # tidak ketemu: tetap coba path aslinya
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="Windows")
+def test_real_appsfolder_icon(qapp_shell=None):
+    from PySide6.QtWidgets import QApplication
+    from olympus.shell import shellicon
+    QApplication.instance() or QApplication([])
+    ids = launching.store_app_ids()
+    if not ids:
+        pytest.skip("tidak ada aplikasi Store di mesin ini")
+    img = shellicon.icon_image("shell:AppsFolder\\" + ids[0], 96)
+    assert img is not None and not img.isNull()
