@@ -5,6 +5,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+## [1.1.1] - 2026-12-20
+
 ### Diperbaiki (layar penuh)
 - Pulau taskbar (dan notch) tetap tampil di atas video layar penuh di browser: jendela yang
   sebelumnya dimaksimalkan tetap tercatat "maksimal" saat layar penuh, jadi dikira jendela
