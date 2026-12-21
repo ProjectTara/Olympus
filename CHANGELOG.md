@@ -5,6 +5,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+## [1.1.2] - 2026-12-22
+
 ### Diperbaiki (taskbar)
 - Steam tampil sebagai "steamwebhelper" dan sempat dobel saat dibuka: jendela proses pembantu
   (nama exe berisi "helper") kini dikelompokkan ke aplikasi yang menjalankannya bila aplikasi itu
