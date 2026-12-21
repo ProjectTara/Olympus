@@ -11,7 +11,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   ada di folder yang sama atau di atasnya (`Steam\steam.exe` menjalankan `Steam\bin\...\steamwebhelper.exe`).
   Game yang dijalankan Steam tetap ikon sendiri.
 - Nama ikon aplikasi yang tidak disematkan diambil dari Menu Mulai ("Steam"), bukan nama file exe.
-- Pin lama yang menunjuk exe pembantu dipindah ke exe induknya.
+- Pin lama yang menunjuk exe pembantu dipindah ke exe induknya, juga saat aplikasinya belum
+  dibuka (induk dicari di antara aplikasi Menu Mulai lewat folder).
 
 ## [1.1.1] - 2026-12-20
 

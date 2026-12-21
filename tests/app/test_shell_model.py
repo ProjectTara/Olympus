@@ -160,3 +160,26 @@ def test_app_exe_walks_up_helper_chain(monkeypatch):
     assert winapi._app_exe(20) == GAME           # game tetap sendiri
     assert winapi._app_exe(30) == HELPER         # induk tidak diketahui
     assert winapi.helper_owners == {HELPER.lower(): STEAM}
+
+
+def test_owner_by_folder_for_closed_app():
+    from olympus.shell.model import owner_by_folder
+    cands = [CHROME, STEAM, GAME, EXPLORER, "C:\\Program Files (x86)\\Steam\\bin\\otherhelper.exe"]
+    assert owner_by_folder(HELPER, cands) == STEAM
+    # induk paling dekat menang
+    near = "C:\\Program Files (x86)\\Steam\\bin\\steamtool.exe"
+    assert owner_by_folder(HELPER, cands + [near]) == near
+    assert owner_by_folder(HELPER, [CHROME, EXPLORER]) == ""
+    assert owner_by_folder(STEAM, cands) == ""                   # bukan pembantu
+
+
+def test_start_menu_paths(tmp_path):
+    from pathlib import Path
+    from olympus.shell import appnames
+    from olympus.shell.model import app_key
+    d = tmp_path / "P"
+    d.mkdir()
+    (d / "Steam.lnk").write_text("")
+    paths = {}
+    appnames.scan([d], resolve=lambda p: STEAM, paths=paths)
+    assert paths == {app_key(STEAM): STEAM}

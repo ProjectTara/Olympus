@@ -18,6 +18,7 @@ log = logging.getLogger("olympus.shell.appnames")
 REFRESH_S = 600
 
 _names: dict[str, str] = {}
+_paths: dict[str, str] = {}      # kunci aplikasi -> path exe asli (untuk memindah pin lama)
 _loaded_at = 0.0
 
 
@@ -26,9 +27,9 @@ def lnk_target(path: Path) -> str:
     return QFileInfo(str(path)).symLinkTarget()
 
 
-def scan(dirs: list[Path], resolve=lnk_target) -> dict[str, str]:
+def scan(dirs: list[Path], resolve=lnk_target, paths: dict | None = None) -> dict[str, str]:
     """Kunci aplikasi -> nama pintasan. Pintasan ke exe yang sama: nama terpendek menang
-    ("Steam" mengalahkan "Steam - pintasan lama")."""
+    ("Steam" mengalahkan "Steam - pintasan lama"). `paths` diisi kunci -> path exe."""
     out: dict[str, str] = {}
     for d in dirs:
         if not d.is_dir():
@@ -46,13 +47,25 @@ def scan(dirs: list[Path], resolve=lnk_target) -> dict[str, str]:
             key = app_key(target)
             if key not in out or len(name) < len(out[key]):
                 out[key] = name
+            if paths is not None:
+                paths.setdefault(key, target)
     return out
 
 
-def _store(result: dict[str, str]):
-    global _names
-    _names = result
-    log.info("%d nama aplikasi dari Menu Mulai", len(result))
+def _scan_both(dirs) -> tuple[dict[str, str], dict[str, str]]:
+    paths: dict[str, str] = {}
+    return scan(dirs, paths=paths), paths
+
+
+def _store(result):
+    global _names, _paths
+    _names, _paths = result
+    log.info("%d nama aplikasi dari Menu Mulai", len(_names))
+
+
+def app_paths() -> list[str]:
+    """Path exe aplikasi Menu Mulai yang sudah terbaca (kosong selama belum siap)."""
+    return list(_paths.values())
 
 
 def names(dirs=None) -> dict[str, str]:
@@ -61,6 +74,6 @@ def names(dirs=None) -> dict[str, str]:
     now = time.monotonic()
     if not _loaded_at or now - _loaded_at > REFRESH_S:
         _loaded_at = now
-        background.run(scan, dirs if dirs is not None else apps.start_menu_dirs(),
+        background.run(_scan_both, dirs if dirs is not None else apps.start_menu_dirs(),
                        done=_store, key="appnames", what="baca nama Menu Mulai")
     return _names

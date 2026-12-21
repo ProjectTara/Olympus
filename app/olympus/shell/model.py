@@ -133,6 +133,21 @@ class AppEntry:
         return bool(self.windows)
 
 
+def owner_by_folder(exe: str, candidates) -> str:
+    """Induk exe pembantu tanpa proses berjalan (pin lama saat aplikasinya tertutup): exe bukan
+    pembantu dari `candidates` (exe di Menu Mulai) yang foldernya paling dekat di atas folder
+    pembantu. Aturan folder sama dengan owner_exe. Tidak ketemu: ""."""
+    if not is_helper(exe):
+        return ""
+    best, depth = "", -1
+    for cand in candidates:
+        if owner_exe(exe, cand) == cand and cand.lower() != exe.lower():
+            d = _folder(cand).count("\\")
+            if d > depth:
+                best, depth = cand, d
+    return best
+
+
 def build_entries(pins: list[Pin], windows: list[WinInfo],
                   names: dict[str, str] | None = None) -> list[AppEntry]:
     """Pin lebih dulu (urutan pin), lalu aplikasi berjalan yang tidak disematkan

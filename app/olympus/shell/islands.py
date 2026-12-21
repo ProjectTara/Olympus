@@ -34,7 +34,7 @@ from ..notch.paint import FG, FG_DIM, font, paint_icon
 from ..sysinfo import info
 from . import appnames, iconloader, launching, winapi
 from .sharp import pixel_size, sharp_pixmap
-from .model import AppEntry, build_entries, click_action
+from .model import AppEntry, build_entries, click_action, is_helper, owner_by_folder
 from .pins import PinStore
 
 log = logging.getLogger("olympus.shell.islands")
@@ -336,7 +336,15 @@ class IslandsWindow(QWidget):
             pass
         real = self.api is winapi and winapi.IS_WINDOWS
         names = appnames.names() if real else {}
-        owners = getattr(self.api, "helper_owners", None)
+        owners = dict(getattr(self.api, "helper_owners", None) or {})
+        if real:
+            # Pin lama ke exe pembantu saat aplikasinya tertutup: cari induk lewat folder.
+            for pin in self.pins.pins:
+                exe = pin.target or pin.path
+                if is_helper(exe) and exe.lower() not in owners:
+                    owner = owner_by_folder(exe, appnames.app_paths())
+                    if owner:
+                        owners[exe.lower()] = owner
         if owners:
             self.pins.retarget_helpers(owners, names)
         entries = build_entries(self.pins.pins, windows, names)
