@@ -5,6 +5,7 @@ datang dari shell/winapi.py (Windows) atau dari tes.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 
@@ -80,6 +81,34 @@ def display_name(exe: str) -> str:
     return base[:-4] if base.lower().endswith(".exe") else base
 
 
+def is_helper(exe: str) -> bool:
+    """Proses pembantu (mis. steamwebhelper.exe): jendelanya milik aplikasi yang menjalankannya."""
+    return bool(exe) and "helper" in display_name(exe).lower()
+
+
+def _folder(path: str) -> str:
+    p = path.replace("/", "\\").rstrip("\\").lower()
+    return p.rsplit("\\", 1)[0] if "\\" in p else ""
+
+
+def owner_exe(exe: str, parent_exe: str) -> str:
+    """Exe yang dipakai untuk mengelompokkan jendela.
+
+    Jendela proses pembantu ikut aplikasi induknya kalau induk ada di folder yang sama atau
+    folder di atasnya: Steam\\steam.exe menjalankan Steam\\bin\\cef\\...\\steamwebhelper.exe.
+    Selain itu (exe biasa, game yang dijalankan Steam, induk di folder lain) tetap exe-nya sendiri.
+    Induk di akar drive atau folder Windows tidak dihitung."""
+    if not exe or not parent_exe or not is_helper(exe) or is_helper(parent_exe):
+        return exe
+    child, parent = _folder(exe), _folder(parent_exe)
+    windir = os.environ.get("WINDIR", "C:\\Windows").replace("/", "\\").rstrip("\\").lower()
+    if "\\" not in parent or parent == windir or parent.startswith(windir + "\\"):
+        return exe
+    if child == parent or child.startswith(parent + "\\"):
+        return parent_exe
+    return exe
+
+
 @dataclass
 class Pin:
     path: str               # yang dijalankan: .lnk atau .exe
@@ -104,15 +133,19 @@ class AppEntry:
         return bool(self.windows)
 
 
-def build_entries(pins: list[Pin], windows: list[WinInfo]) -> list[AppEntry]:
+def build_entries(pins: list[Pin], windows: list[WinInfo],
+                  names: dict[str, str] | None = None) -> list[AppEntry]:
     """Pin lebih dulu (urutan pin), lalu aplikasi berjalan yang tidak disematkan
-    (urutan kemunculan). Jendela dikelompokkan per exe."""
+    (urutan kemunculan). Jendela dikelompokkan per exe. `names`: kunci aplikasi -> nama di
+    Menu Mulai (dipakai kalau pin tidak punya nama dan untuk aplikasi yang tidak disematkan)."""
+    names = names or {}
     entries: dict[str, AppEntry] = {}
     order: list[str] = []
     for pin in pins:
         if pin.key in entries:
             continue
-        entries[pin.key] = AppEntry(pin.key, pin.name or display_name(pin.target or pin.path),
+        entries[pin.key] = AppEntry(pin.key, pin.name or names.get(pin.key)
+                                    or display_name(pin.target or pin.path),
                                     pin=pin, exe=pin.target or pin.path)
         order.append(pin.key)
     for w in windows:
@@ -121,7 +154,8 @@ def build_entries(pins: list[Pin], windows: list[WinInfo]) -> list[AppEntry]:
         # Jendela tanpa path exe (proses yang tidak bisa dibaca) jadi grup sendiri.
         key = app_key(w.exe) if w.exe else f"hwnd:{w.hwnd}"
         if key not in entries:
-            entries[key] = AppEntry(key, display_name(w.exe) if w.exe else w.title, exe=w.exe)
+            name = (names.get(key) or display_name(w.exe)) if w.exe else w.title
+            entries[key] = AppEntry(key, name, exe=w.exe)
             order.append(key)
         entries[key].windows.append(w)
     return [entries[k] for k in order]

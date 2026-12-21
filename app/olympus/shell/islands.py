@@ -32,7 +32,7 @@ from ..notch import avoid
 from ..notch.clock import format_clock
 from ..notch.paint import FG, FG_DIM, font, paint_icon
 from ..sysinfo import info
-from . import iconloader, launching, winapi
+from . import appnames, iconloader, launching, winapi
 from .sharp import pixel_size, sharp_pixmap
 from .model import AppEntry, build_entries, click_action
 from .pins import PinStore
@@ -334,8 +334,14 @@ class IslandsWindow(QWidget):
             self.pins.sync_windows_pins()
         except OSError:
             pass
-        entries = build_entries(self.pins.pins, windows)
-        sig = (tuple((e.key, tuple((w.hwnd, w.title, w.minimized) for w in e.windows)) for e in entries), fg)
+        real = self.api is winapi and winapi.IS_WINDOWS
+        names = appnames.names() if real else {}
+        owners = getattr(self.api, "helper_owners", None)
+        if owners:
+            self.pins.retarget_helpers(owners, names)
+        entries = build_entries(self.pins.pins, windows, names)
+        sig = (tuple((e.key, e.name, tuple((w.hwnd, w.title, w.minimized) for w in e.windows))
+                     for e in entries), fg)
         if winapi.IS_WINDOWS and self.isVisible() == avoid.foreground_fullscreen(int(self.winId())):
             self.setVisible(not self.isVisible())
         if sig == self._sig and not force:

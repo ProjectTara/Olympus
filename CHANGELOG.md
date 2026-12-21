@@ -5,6 +5,14 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (taskbar)
+- Steam tampil sebagai "steamwebhelper" dan sempat dobel saat dibuka: jendela proses pembantu
+  (nama exe berisi "helper") kini dikelompokkan ke aplikasi yang menjalankannya bila aplikasi itu
+  ada di folder yang sama atau di atasnya (`Steam\steam.exe` menjalankan `Steam\bin\...\steamwebhelper.exe`).
+  Game yang dijalankan Steam tetap ikon sendiri.
+- Nama ikon aplikasi yang tidak disematkan diambil dari Menu Mulai ("Steam"), bukan nama file exe.
+- Pin lama yang menunjuk exe pembantu dipindah ke exe induknya.
+
 ## [1.1.1] - 2026-12-20
 
 ### Diperbaiki (layar penuh)

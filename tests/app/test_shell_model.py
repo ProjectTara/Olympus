@@ -79,3 +79,84 @@ def test_pin_store_imports_once_then_persists(tmp_path):
 def test_pin_store_without_windows_folder(tmp_path):
     store = PinStore(tmp_path / "pins.json").load(import_from=tmp_path / "tidak-ada")
     assert store.pins == [] and (tmp_path / "pins.json").exists()
+
+
+# ------------------------------------------------------------ proses pembantu (Steam)
+STEAM = "C:\\Program Files (x86)\\Steam\\steam.exe"
+HELPER = "C:\\Program Files (x86)\\Steam\\bin\\cef\\cef.win7x64\\steamwebhelper.exe"
+GAME = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Game\\game.exe"
+
+
+def test_owner_exe_rules():
+    from olympus.shell.model import is_helper, owner_exe
+    assert is_helper(HELPER) and not is_helper(STEAM) and not is_helper("")
+    assert owner_exe(HELPER, STEAM) == STEAM                    # induk di folder atasnya
+    assert owner_exe("D:\\Steam\\steamwebhelper.exe", "D:\\Steam\\steam.exe") == "D:\\Steam\\steam.exe"
+    assert owner_exe(GAME, STEAM) == GAME                       # game bukan pembantu
+    assert owner_exe(HELPER, "C:\\Other\\launcher.exe") == HELPER  # induk di folder lain
+    assert owner_exe(HELPER, EXPLORER) == HELPER                 # dijalankan Explorer
+    assert owner_exe("C:\\Windows\\System32\\xhelper.exe", EXPLORER) == "C:\\Windows\\System32\\xhelper.exe"
+    assert owner_exe("D:\\helper.exe", "D:\\app.exe") == "D:\\helper.exe"   # akar drive
+    assert owner_exe(HELPER, "") == HELPER
+    assert owner_exe(HELPER, HELPER) == HELPER
+
+
+def test_steam_windows_one_entry_named_from_start_menu():
+    from olympus.shell.model import app_key, owner_exe
+    # list_windows memberi exe induk untuk jendela pembantu
+    wins = [W(1, "Steam", owner_exe(HELPER, STEAM)), W(2, "Steam", STEAM)]
+    names = {app_key(STEAM): "Steam"}
+    entries = build_entries([], wins, names)
+    assert len(entries) == 1 and entries[0].name == "Steam" and len(entries[0].windows) == 2
+    # tanpa nama Menu Mulai: nama file exe
+    assert build_entries([], wins)[0].name == "steam"
+    # pin tanpa nama memakai nama Menu Mulai
+    assert build_entries([Pin(STEAM)], [], names)[0].name == "Steam"
+
+
+def test_pin_on_helper_moves_to_owner(tmp_path):
+    from olympus.shell.model import app_key
+    store = PinStore(tmp_path / "pins.json")
+    store.pins = [Pin(HELPER, name="steamwebhelper"), Pin(CHROME, name="Chrome")]
+    owners = {HELPER.lower(): STEAM}
+    assert store.retarget_helpers(owners, {app_key(STEAM): "Steam"})
+    assert [(p.path, p.name) for p in store.pins] == [(STEAM, "Steam"), (CHROME, "Chrome")]
+    assert not store.retarget_helpers(owners)                     # sudah dipindah
+    again = PinStore(tmp_path / "pins.json").load(import_from=tmp_path / "kosong")
+    assert again.pins[0].key == app_key(STEAM)
+    # induk sudah disematkan: tidak ada pin ganda; nama buatan pengguna dipertahankan
+    store.pins = [Pin(STEAM, name="Steam"), Pin(HELPER, name="Game saya")]
+    assert store.retarget_helpers(owners)
+    assert [(p.path, p.name) for p in store.pins] == [(STEAM, "Steam")]
+    store.pins = [Pin(HELPER, name="Game saya")]
+    store.retarget_helpers(owners)
+    assert store.pins[0].name == "Game saya"
+
+
+def test_start_menu_names(tmp_path):
+    from pathlib import Path
+    from olympus.shell import appnames
+    from olympus.shell.model import app_key
+    d = tmp_path / "Programs"
+    (d / "Steam").mkdir(parents=True)
+    targets = {"Steam.lnk": STEAM, "Steam - lama.lnk": STEAM, "Chrome.lnk": CHROME,
+               "Uninstall Steam.lnk": STEAM, "Situs.lnk": "https://x"}
+    for n in targets:
+        (d / "Steam" / n).write_text("")
+    got = appnames.scan([d, tmp_path / "tidak-ada"], resolve=lambda p: targets[Path(p).name])
+    assert got == {app_key(STEAM): "Steam", app_key(CHROME): "Chrome"}
+
+
+def test_app_exe_walks_up_helper_chain(monkeypatch):
+    from olympus.shell import winapi
+    exes = {10: STEAM, 11: HELPER, 12: HELPER, 20: GAME, 30: HELPER}
+    parents = {11: 10, 12: 11, 20: 10, 30: 0}
+    monkeypatch.setattr(winapi, "_exe_of", lambda pid: exes.get(pid, ""))
+    monkeypatch.setattr(winapi, "_parent_pid", lambda pid: parents.get(pid, 0))
+    monkeypatch.setattr(winapi, "_owner_cache", {})
+    monkeypatch.setattr(winapi, "helper_owners", {})
+    assert winapi._app_exe(12) == STEAM          # pembantu dari pembantu: naik ke steam.exe
+    assert winapi._app_exe(11) == STEAM
+    assert winapi._app_exe(20) == GAME           # game tetap sendiri
+    assert winapi._app_exe(30) == HELPER         # induk tidak diketahui
+    assert winapi.helper_owners == {HELPER.lower(): STEAM}

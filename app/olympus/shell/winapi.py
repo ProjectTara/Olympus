@@ -10,7 +10,7 @@ import logging
 import os
 import sys
 
-from .model import WinInfo
+from .model import WinInfo, is_helper, owner_exe
 
 log = logging.getLogger("olympus.shell.winapi")
 
@@ -133,6 +133,44 @@ def _exe_of(pid: int) -> str:
     return path
 
 
+_owner_cache: dict[int, str] = {}
+helper_owners: dict[str, str] = {}      # exe pembantu (huruf kecil) -> exe induk; untuk pin lama
+
+
+def _parent_pid(pid: int) -> int:
+    try:
+        import psutil
+        return psutil.Process(pid).ppid() or 0
+    except Exception:
+        return 0
+
+
+def _app_exe(pid: int) -> str:
+    """Exe untuk mengelompokkan jendela: exe proses, atau induknya kalau proses ini pembantu
+    (model.owner_exe). Induk dicari hanya untuk exe pembantu, lalu disimpan per pid."""
+    exe = _exe_of(pid)
+    if not is_helper(exe):
+        return exe
+    if pid in _owner_cache:
+        return _owner_cache[pid]
+    owner, cur = exe, pid
+    for _ in range(4):                     # pembantu yang dijalankan pembantu yang sama: naik lagi
+        ppid = _parent_pid(cur)
+        parent = _exe_of(ppid) if ppid else ""
+        if parent and parent.lower() == exe.lower():
+            cur = ppid
+            continue
+        owner = owner_exe(exe, parent)
+        break
+    if len(_owner_cache) > 500:
+        _owner_cache.clear()
+    _owner_cache[pid] = owner
+    if owner != exe and helper_owners.get(exe.lower()) != owner:
+        helper_owners[exe.lower()] = owner
+        log.info("jendela %s dikelompokkan ke %s", exe.rsplit("\\", 1)[-1], owner)
+    return owner
+
+
 def list_windows() -> list[WinInfo]:
     """Semua jendela tingkat atas yang terlihat, dengan atribut untuk aturan taskbar."""
     if not IS_WINDOWS:
@@ -155,7 +193,7 @@ def list_windows() -> list[WinInfo]:
             cloaked = ctypes.c_int(0)
             _DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
             out.append(WinInfo(
-                hwnd=int(hwnd), title=buf.value, exe=_exe_of(pid.value), visible=True,
+                hwnd=int(hwnd), title=buf.value, exe=_app_exe(pid.value), visible=True,
                 cloaked=bool(cloaked.value), tool_window=bool(ex & WS_EX_TOOLWINDOW),
                 app_window=bool(ex & WS_EX_APPWINDOW), has_owner=bool(_GetWindow(hwnd, GW_OWNER)),
                 minimized=bool(_IsIconic(hwnd))))

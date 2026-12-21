@@ -157,6 +157,34 @@ class PinStore:
             self.save()
         return changed
 
+    def retarget_helpers(self, owners: dict[str, str], names: dict[str, str] | None = None) -> bool:
+        """Pin yang menunjuk exe pembantu (mis. steamwebhelper.exe, dari pin lama) dipindah ke
+        exe induknya (steam.exe). Nama lama yang sama dengan nama file pembantu ikut diganti."""
+        from .model import app_key, display_name
+        names = names or {}
+        changed = False
+        for p in self.pins:
+            exe = (p.target or p.path).lower()
+            owner = owners.get(exe)
+            if not owner:
+                continue
+            old_name = display_name(p.target or p.path)
+            p.path, p.target = owner, ""
+            if not p.name or p.name.lower() == old_name.lower():
+                p.name = names.get(app_key(owner), "")
+            log.info("pin %s dipindah ke %s", old_name, owner)
+            changed = True
+        if changed:
+            # pin ganda (induk sudah disematkan): sisakan yang pertama
+            seen, keep = set(), []
+            for p in self.pins:
+                if p.key not in seen:
+                    seen.add(p.key)
+                    keep.append(p)
+            self.pins = keep
+            self.save()
+        return changed
+
     def unpin(self, key: str):
         self.unpinned |= {p.key for p in self.pins if p.key == key} | {key}
         self.pins = [p for p in self.pins if p.key != key]
