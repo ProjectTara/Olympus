@@ -23,6 +23,7 @@ from .customicons import CustomIcons
 from .islands import IslandsWindow, resolve_lnk
 from .pins import PinStore
 from .taskbar import NativeTaskbar
+from ..ui.menustyle import StyledMenu
 
 log = logging.getLogger("olympus.shell")
 
@@ -128,8 +129,7 @@ class ShellManager(QObject):
     def show_look_menu(self, pos):
         if self.look_menu is None:
             return
-        from PySide6.QtWidgets import QMenu
-        m = QMenu()
+        m = StyledMenu()
         title = m.addAction("Taskbar Olympus")
         title.setEnabled(False)
         m.addSeparator()

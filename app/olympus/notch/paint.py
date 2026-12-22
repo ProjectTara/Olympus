@@ -6,7 +6,6 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 
 FG = QColor("#f2f2f7")
 FG_DIM = QColor("#9a9db5")
-ACCENT = QColor("#ff8a5c")
 
 
 def font(size: float, bold: bool = False) -> QFont:

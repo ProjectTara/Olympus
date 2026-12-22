@@ -25,7 +25,7 @@ import time
 from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen,
                            QPixmap, QRegion)
-from PySide6.QtWidgets import QApplication, QFileIconProvider, QMenu, QToolTip, QWidget
+from PySide6.QtWidgets import QApplication, QFileIconProvider, QToolTip, QWidget
 
 from .. import background
 from ..notch import avoid
@@ -36,6 +36,9 @@ from . import appnames, iconloader, launching, winapi
 from .sharp import pixel_size, sharp_pixmap
 from .model import AppEntry, build_entries, click_action, is_helper, owner_by_folder
 from .pins import PinStore
+from ..ui import theme
+from ..ui.menustyle import StyledMenu
+from ..ui.motion import ENTER_MS, HOVER_MS, REFLOW_MS, Tweens
 
 log = logging.getLogger("olympus.shell.islands")
 
@@ -183,6 +186,9 @@ class IslandsWindow(QWidget):
         self._inside_at = time.monotonic()
         self._anim = QVariantAnimation(self, duration=160)
         self._anim.valueChanged.connect(self._set_hidden_k)
+        # Gerak halus: hover ikon, ikon baru tumbuh, pulau bergeser saat isinya berubah.
+        self.tw = Tweens(self._tween_frame, self)
+        self._known: set[str] = set()                # aplikasi yang sudah pernah tampil
         self._ah_timer = QTimer(self, interval=120)
         self._ah_timer.timeout.connect(self._autohide_tick)
         self._provider = QFileIconProvider()
@@ -437,16 +443,38 @@ class IslandsWindow(QWidget):
         return PAD * 2 + 26 + 8 + icons + batt + 10 + self._clock_width()
 
     def _relayout(self):
+        old = self.layout_
         self.layout_ = compute_layout(self.width(), len(self.entries), self._right_width(), self.m,
                                       self.align)
+        keys = {e.key for e in self.entries}
+        if self._known:
+            for k in keys - self._known:            # aplikasi baru: tumbuh dari kecil
+                self.tw.jump("a:" + k, 0.0)
+        self._known |= keys
+        self.tw.forget({n for n in self.tw._v if not n.startswith(("a:", "x:", "h:", "d:"))
+                        or n[2:] in keys})
+        # Selama pulau bergeser, mask mencakup posisi lama dan baru (supaya tidak terpotong).
+        self._apply_mask(old if old is not None and theme.animations_enabled() else None)
+        self.update()
+
+    def _apply_mask(self, also: Layout | None = None):
+        if self.layout_ is None:
+            return
         if self.autohide and self._hidden_k >= 0.999:
             region = QRegion(QRect(0, 0, self.width(), STRIP))   # garis pemicu di tepi bawah
         else:
             region = QRegion()
-            for r in (self.layout_.left, self.layout_.center, self.layout_.right):
-                region = region.united(QRegion(r, QRegion.Rectangle))
+            for lay in (self.layout_, also):
+                if lay is None:
+                    continue
+                for r in (lay.left, lay.center, lay.right):
+                    region = region.united(QRegion(r, QRegion.Rectangle))
         self.setMask(region)
+
+    def _tween_frame(self):
         self.update()
+        if not self.tw.moving():
+            self._apply_mask()
 
     def _status_rects(self):
         r = self.layout_.right
@@ -506,7 +534,7 @@ class IslandsWindow(QWidget):
             if kind == "app":
                 self._context_menu(self.entries[i], e.globalPosition().toPoint())
             elif kind in ("start", "search"):
-                m = QMenu(self)
+                m = StyledMenu(self)
                 m.addAction("Menu Start Windows", lambda: self.api.press(winapi.VK_LWIN))
                 m.addAction("Cari di Windows (Win+S)", lambda: self.api.press(winapi.VK_LWIN, winapi.KEY_S))
                 m.popup(e.globalPosition().toPoint())
@@ -608,7 +636,7 @@ class IslandsWindow(QWidget):
             self.refresh(force=True)
 
     def _context_menu(self, entry: AppEntry, pos: QPoint):
-        m = QMenu(self)
+        m = StyledMenu(self)
         title = m.addAction(entry.name)
         title.setEnabled(False)
         m.addSeparator()
@@ -643,7 +671,7 @@ class IslandsWindow(QWidget):
         anchor = self.mapToGlobal(QPoint(slot.center().x(), slot.top()))
         self.preview = PreviewPopup(self.entries[index], self.api, anchor, self.screen_)
         self.preview.closed.connect(self._preview_closed)
-        self.preview.show()
+        self.preview.motion.show_at(self.preview.pos())
 
     def _close_preview(self):
         if self.preview is not None:
@@ -680,17 +708,31 @@ class IslandsWindow(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         lay = self.layout_
-        for r in (lay.left, lay.center, lay.right):
+        shown = [self._shown_rect(name, r) for name, r in
+                 (("L", lay.left), ("C", lay.center), ("R", lay.right))]
+        for r in shown:
             path = QPainterPath()
-            path.addRoundedRect(QRectF(r), 18, 18)
+            path.addRoundedRect(r, 18, 18)
             p.fillPath(path, BG)
             p.setPen(QColor(255, 255, 255, 26))
             p.drawPath(path)
+        p.save()
+        p.translate(shown[0].x() - lay.left.x(), 0)
         self._paint_left(p, lay.left)
+        p.restore()
         for i, slot in enumerate(lay.slots):
             self._paint_app(p, i, slot)
+        p.save()
+        p.translate(shown[2].x() - lay.right.x(), 0)
         self._paint_right(p)
+        p.restore()
         p.end()
+
+    def _shown_rect(self, name: str, r: QRect) -> QRectF:
+        """Posisi pulau yang sedang tampil (bergeser halus menuju tata letak baru)."""
+        x = self.tw.to(name + "x", float(r.x()), REFLOW_MS)
+        w = self.tw.to(name + "w", float(r.width()), REFLOW_MS)
+        return QRectF(x, r.y(), w, r.height())
 
     def _hover_bg(self, p, rect: QRectF, kind: str, idx: int = 0):
         if self.hover == (kind, idx):
@@ -709,7 +751,7 @@ class IslandsWindow(QWidget):
         # Mulai: cincin bergradasi
         c = start.center()
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#6f7dff"))
+        p.setBrush(theme.accent())
         p.drawEllipse(c, 11 * k, 11 * k)
         p.setBrush(QColor(22, 24, 36))
         p.drawEllipse(c, 6.5 * k, 6.5 * k)
@@ -726,24 +768,37 @@ class IslandsWindow(QWidget):
 
     def _paint_app(self, p: QPainter, i: int, slot: QRect):
         entry = self.entries[i]
-        size = min(self.m.icon, slot.width() - 8)
-        hovered = self.hover == ("app", i)
-        if hovered:
-            size = round(size * 1.12)
-        rect = QRectF(slot.center().x() - size / 2, slot.y() + (self.m.h - size) / 2 - 3, size, size)
+        key = entry.key
+        base = min(self.m.icon, slot.width() - 8)
+        sx = self.tw.to("x:" + key, float(slot.x()), REFLOW_MS)          # geser halus
+        appear = self.tw.to("a:" + key, 1.0, ENTER_MS)                   # aplikasi baru tumbuh
+        hov = self.tw.to("h:" + key, 1.0 if self.hover == ("app", i) else 0.0, HOVER_MS)
+        cx = sx + slot.width() / 2
         active = any(w.hwnd == self.fg for w in entry.windows)
+        p.save()
+        p.setOpacity(appear)
         if active:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(255, 255, 255, 22))
-            p.drawRoundedRect(QRectF(slot).adjusted(3, 5, -3, -5), 10, 10)
-        pm = self.sharp_icon(entry, size)
-        p.drawPixmap(rect.topLeft(), pm)   # ukuran piksel sudah tepat: tanpa skala lagi
+            p.drawRoundedRect(QRectF(sx, slot.y(), slot.width(), slot.height()).adjusted(3, 5, -3, -5), 10, 10)
+        scale = (0.6 + 0.4 * appear) * (1 + 0.12 * hov)
+        size = base * scale
+        rect = QRectF(cx - size / 2, slot.y() + (self.m.h - base) / 2 - 3 + (base - size), size, size)
+        if abs(scale - 1) < 1e-3:
+            pm = self.sharp_icon(entry, base)
+            p.drawPixmap(QPointF(round(rect.x()), round(rect.y())), pm)  # tepat piksel: tajam
+        else:
+            # sedang bergerak: ikon tajam ukuran hover, diperkecil halus oleh painter
+            pm = self.sharp_icon(entry, round(base * 1.12))
+            p.drawPixmap(rect, pm, QRectF(pm.rect()))
         if entry.windows:
             n = len(entry.windows)
-            w = 14 if n > 1 else 5
+            want = 16 if active else (12 if n > 1 else 5)
+            w = self.tw.to("d:" + key, float(want), HOVER_MS)
             p.setPen(Qt.NoPen)
-            p.setBrush(FG if active else QColor("#9ea3c8"))
-            p.drawRoundedRect(QRectF(slot.center().x() - w / 2, slot.bottom() - 7, w, 4), 2, 2)
+            p.setBrush(theme.accent() if active else QColor("#9ea3c8"))
+            p.drawRoundedRect(QRectF(cx - w / 2, slot.bottom() - 7, w, 4), 2, 2)
+        p.restore()
 
     def _paint_right(self, p: QPainter):
         caret, status, clock = self._status_rects()

@@ -27,6 +27,7 @@ from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QPainter, QPixma
 from PySide6.QtWidgets import QWidget
 
 from ..media.model import MediaState, format_time
+from ..ui import theme
 from . import avoid
 from .clock import CLOCK_ALWAYS, CLOCK_OFF, format_clock, format_date, ms_until_next_tick, show_clock
 from .geometry import COMPACT, expanded_buttons, hit_button, notch_shape
@@ -43,7 +44,6 @@ ANIM_MS = 220
 
 FG = QColor("#f2f2f7")
 FG_DIM = QColor("#9a9db5")
-ACCENT = QColor("#ff8a5c")
 LIP_COLOR = QColor(120, 126, 150)
 
 
@@ -458,7 +458,7 @@ class NotchWindow(QWidget):
     def _paint_compact(self, p: QPainter, s):
         has_media = self.state is not None
         if self.timer is not None and self.timer.active:
-            p.setPen(ACCENT)
+            p.setPen(theme.accent())
             p.setFont(_font(10, bold=True))
             p.drawText(QRectF(0, 0, s.width, s.height), Qt.AlignCenter, self.timer.display())
         elif show_clock(self.settings.clock, has_media):
@@ -480,7 +480,7 @@ class NotchWindow(QWidget):
         base_y = s.height - 10
         t = time.monotonic()
         p.setPen(Qt.NoPen)
-        p.setBrush(ACCENT if self.state.playing else FG_DIM)
+        p.setBrush(theme.accent() if self.state.playing else FG_DIM)
         for i in range(bars):
             amp = 0.35 + 0.65 * abs(math.sin(t * 5.3 + i * 1.7)) if self.state.playing else 0.25
             bh = max(3.0, (s.height - 20) * amp)

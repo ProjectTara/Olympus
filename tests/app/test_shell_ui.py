@@ -744,3 +744,28 @@ def test_store_pin_is_opened_via_appsfolder_and_failures_are_shown(islands, monk
     w._launch(next(e for e in w.entries if e.name == "Gone"))
     assert background.wait()
     assert messages and messages[-1].startswith("Gone tidak bisa dibuka")
+
+
+@pytest.mark.gui
+def test_islands_glide_and_new_app_grows(islands, monkeypatch):
+    from olympus.ui import theme
+    w, api, app = islands
+    w.grab()                                            # posisi awal tercatat
+    monkeypatch.setattr(theme.current(), "animations", True)
+    old_center = w.layout_.center
+    api.windows = api.windows + [WinInfo(13, "Catatan", "C:\\Apps\\notes.exe")]
+    w.refresh(force=True)
+    assert w.layout_.center.width() > old_center.width()
+    key = w.entries[-1].key
+    assert w.tw.get("a:" + key) == 0.0                  # aplikasi baru mulai dari kecil
+    w.grab()                                            # gambar: target baru dipasang
+    assert w.tw.moving()
+    # selama bergeser, mask mencakup tata letak lama dan baru (tidak terpotong)
+    assert w.mask().contains(old_center.topLeft()) and w.mask().contains(w.layout_.center.topRight())
+    for name in list(w.tw._v):                          # loncat ke akhir animasi
+        rec = w.tw._v[name]
+        rec[2] = -1e9
+    w._tween_frame()
+    assert w.tw.get("a:" + key) == 1.0 and not w.tw.moving()
+    assert w.tw.get("Cw") == pytest.approx(w.layout_.center.width())
+    assert not w.mask().contains(old_center.topLeft()) or w.layout_.center.contains(old_center.topLeft())

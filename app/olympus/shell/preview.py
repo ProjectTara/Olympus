@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QRegion
 from PySide6.QtWidgets import QWidget
 
 from ..notch.paint import FG, FG_DIM, font
+from ..ui.motion import WindowMotion
 from . import winapi
 from .model import AppEntry
 from .thumbs import Thumbnail
@@ -39,6 +40,8 @@ class PreviewPopup(QWidget):
         path = QPainterPath()
         path.addRoundedRect(QRectF(0, 0, w, h), 14, 14)
         self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        # Naik halus saat muncul. Tanpa memudar: DWM tidak menggambar thumbnail di jendela berlapis.
+        self.motion = WindowMotion(self, dy=8, fade=False)
         self._leave = QTimer(self, singleShot=True, interval=350)
         self._leave.timeout.connect(self.close_popup)
 

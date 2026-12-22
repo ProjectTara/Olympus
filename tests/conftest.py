@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,6 +12,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from olympus_launcher.sshsig import raw_public_key
 from olympus_launcher.tagging import create_signed_tag
+
+# Animasi mati di tes: nilai langsung di tujuan, jendela langsung tampil/tersembunyi.
+os.environ.setdefault("OLYMPUS_ANIMASI", "0")
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="butuh Git CLI")
 

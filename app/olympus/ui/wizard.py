@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLa
                                QPushButton, QVBoxLayout)
 
 from .. import APP_NAME, VERSION, autostart, transfer
+from . import theme
 
 STYLE = """
 QDialog { background: #16182a; }
@@ -22,8 +23,8 @@ QCheckBox { color: #e9eaf5; font-size: 10.5pt; spacing: 10px; padding: 4px 0; }
 QPushButton { background: rgba(255,255,255,0.08); color: #f2f2f7; border: none; border-radius: 9px;
               padding: 8px 16px; font-size: 10pt; }
 QPushButton:hover { background: rgba(255,255,255,0.15); }
-QPushButton#utama { background: #4f6bff; color: white; font-weight: 600; }
-QPushButton#utama:hover { background: #6a82ff; }
+QPushButton#utama { background: @ACCENT@; color: @ON@; font-weight: 600; }
+QPushButton#utama:hover { background: @HOVER@; }
 """
 
 
@@ -34,7 +35,9 @@ class WelcomeWizard(QDialog):
         self.icons = icons
         self.imported: transfer.ImportReport | None = None
         self.setWindowTitle(f"Selamat datang di {APP_NAME}")
-        self.setStyleSheet(STYLE)
+        a = theme.accent()
+        self.setStyleSheet(STYLE.replace("@ACCENT@", a.name()).replace("@ON@", theme.on_accent().name())
+                           .replace("@HOVER@", a.lighter(112).name()))
         self.setMinimumWidth(480)
         self.setWindowFlag(Qt.WindowStaysOnTopHint)
 

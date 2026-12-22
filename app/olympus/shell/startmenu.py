@@ -16,7 +16,7 @@ import time
 from PySide6.QtCore import QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView,
-                               QListWidget, QListWidgetItem, QMenu, QPushButton,
+                               QListWidget, QListWidgetItem, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
 from .. import background
@@ -24,6 +24,9 @@ from . import apps, iconloader, winapi
 from .islands import letter_icon
 from .model import app_key
 from .sharp import sharp_pixmap
+from ..ui import theme
+from ..ui.menustyle import StyledMenu
+from ..ui.motion import WindowMotion
 
 log = logging.getLogger("olympus.shell.start")
 
@@ -34,11 +37,11 @@ STYLE = """
 QWidget { color: #f2f2f7; font-size: 10pt; }
 QLineEdit { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.10);
             border-radius: 12px; padding: 9px 14px; font-size: 11pt; }
-QLineEdit:focus { border: 1px solid #6f7dff; }
+QLineEdit:focus { border: 1px solid @ACCENT@; }
 QListWidget { background: transparent; border: none; outline: none; }
 QListWidget::item { border-radius: 10px; padding: 4px; }
 QListWidget::item:hover { background: rgba(255,255,255,0.08); }
-QListWidget::item:selected { background: rgba(111,125,255,0.30); color: #ffffff; }
+QListWidget::item:selected { background: @ACCENT30@; color: #ffffff; }
 QPushButton { background: rgba(255,255,255,0.07); border: none; border-radius: 10px;
               padding: 7px 12px; }
 QPushButton:hover { background: rgba(255,255,255,0.14); }
@@ -51,6 +54,12 @@ QScrollBar:vertical { background: transparent; width: 8px; }
 QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 30px; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
 """
+
+
+def style(accent) -> str:
+    """Lembar gaya panel dengan warna aksen (ikut Windows, lihat ui/theme.py)."""
+    a30 = f"rgba({accent.red()},{accent.green()},{accent.blue()},0.30)"
+    return STYLE.replace("@ACCENT30@", a30).replace("@ACCENT@", accent.name())
 
 
 class AppCatalog(QObject):
@@ -106,7 +115,9 @@ class StartPanel(QWidget):
                          | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Olympus Mulai")
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(style(theme.accent()))
+        self.motion = WindowMotion(self, dy=14)
+        theme.current().changed.connect(self.apply_theme)
         self.catalog = catalog
         self.api = api
         # Membuka aplikasi lewat shell bisa tertahan (path jaringan): selalu di thread latar.
@@ -146,7 +157,7 @@ class StartPanel(QWidget):
         user.setText(user.fontMetrics().elidedText(name, Qt.ElideRight, 180))
         user.setToolTip(name)
         bottom.addWidget(user, 1)
-        self.power_menu = QMenu(self)
+        self.power_menu = StyledMenu(self)
         self.power_menu.addAction("Keluar akun", self._sign_out)
         self.power_menu.addAction("Mulai ulang", self._restart)
         self.power_menu.addAction("Matikan", self._shutdown)
@@ -202,10 +213,9 @@ class StartPanel(QWidget):
         self.setFixedSize(w, h)
         x = max(geo.x() + 8, min(anchor.x(), geo.right() - w - 8))
         y = max(geo.y() + 8, min(anchor.y() - h - 8, geo.bottom() - h - 8))
-        self.move(x, y)
         self.search.clear()
         self.refresh_list()
-        self.show()
+        self.motion.show_at(QPoint(x, y))       # naik + memudar (ikut setelan animasi)
         self.raise_()
         self.activateWindow()
         self.search.setFocus()
@@ -224,16 +234,25 @@ class StartPanel(QWidget):
     def toggle_at(self, anchor: QPoint, screen):
         # klik tombol Mulai saat panel terbuka: panel sudah tertutup karena kehilangan
         # fokus sepersekian detik sebelumnya; jangan langsung dibuka lagi.
-        if self.isVisible():
-            self.hide()
+        if self.isVisible() and not self.motion.closing:
+            self.dismiss()
         elif time.monotonic() - self._hidden_at > 0.25:
             self.open_at(anchor, screen)
 
+    def dismiss(self):
+        """Tutup panel dengan animasi (turun + memudar, lebih cepat dari membuka)."""
+        self.motion.hide()
+
+    def apply_theme(self):
+        self.setStyleSheet(style(theme.accent()))
+        self.update()
+
     def changeEvent(self, e):
         # klik di luar panel: tutup (kecuali sesaat setelah dibuka)
-        if e.type() == e.Type.ActivationChange and not self.isActiveWindow() and self.isVisible():
+        if e.type() == e.Type.ActivationChange and not self.isActiveWindow() and self.isVisible() \
+                and not self.motion.closing:
             if time.monotonic() - self._opened_at > 0.3:
-                self.hide()
+                self.dismiss()
                 self._hidden_at = time.monotonic()
         super().changeEvent(e)
 
@@ -241,7 +260,7 @@ class StartPanel(QWidget):
         if e.key() == Qt.Key_Escape and self.confirm_bar.isVisible():
             self.cancel_confirm()
         elif e.key() == Qt.Key_Escape:
-            self.hide()
+            self.dismiss()
         elif e.key() in (Qt.Key_Down, Qt.Key_Right, Qt.Key_Up, Qt.Key_Left) and self.list.count():
             self.list.setFocus()
             self.list.keyPressEvent(e)
@@ -324,7 +343,7 @@ class StartPanel(QWidget):
             self.launcher(item)
         except OSError:
             log.exception("gagal membuka %s", item.name)
-        self.hide()
+        self.dismiss()
 
     def launch_selected(self):
         if not self.search.text().strip() and self.list.currentItem() is None:
@@ -370,14 +389,14 @@ class StartPanel(QWidget):
             return
         log.info("aksi daya diterima Windows")
         self.confirm_bar.hide()
-        self.hide()
+        self.dismiss()
 
     def _settings(self):
         self.launcher(apps.AppItem("Pengaturan", "ms-settings:"))
-        self.hide()
+        self.dismiss()
 
     def _lock(self):
-        self.hide()
+        self.dismiss()
         self.api.lock_workstation()
 
     def _sign_out(self):
@@ -397,6 +416,6 @@ class StartPanel(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         path = QPainterPath()
         path.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 18, 18)
-        p.fillPath(path, QColor(22, 24, 36, 245))
+        p.fillPath(path, theme.BG_POPUP)
         p.setPen(QColor(255, 255, 255, 30))
         p.drawPath(path)

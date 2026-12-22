@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import (QApplication, QFileDialog, QLabel, QMenu, QSystemTrayIcon,
+from PySide6.QtWidgets import (QApplication, QFileDialog, QLabel, QSystemTrayIcon,
                                QVBoxLayout, QWidget)
 
 from .. import APP_NAME, VERSION, autostart, background, diag, transfer, update_client
@@ -19,6 +19,7 @@ from .logo import app_icon
 from .menus import add_notch_settings, add_taskbar_look, add_taskbar_setting
 from olympus_launcher import EXIT_RESTART
 from olympus_launcher.state import Layout
+from .menustyle import StyledMenu
 
 log = logging.getLogger("olympus.ui")
 
@@ -45,7 +46,7 @@ class TrayApp:
         self.bridge.checked.connect(self._on_checked)
         self.bridge.prepared.connect(self._on_prepared)
 
-        self.menu = QMenu()
+        self.menu = StyledMenu()
         self.build_menu()
 
         self.tray = None

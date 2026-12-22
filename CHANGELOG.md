@@ -5,6 +5,18 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Tampilan (tahap 1: lebih mulus dan serasi)
+- Warna aksen ikut "Warna aksen" Windows (dicek tiap 5 detik; dicerahkan bila terlalu gelap
+  untuk latar gelap): tombol Mulai, penanda aplikasi aktif, notch (timer, equalizer), Menu
+  Mulai, menu, dan tombol wizard. Tidak ada lagi dua aksen berbeda (oranye notch, ungu taskbar).
+- Menu Mulai naik sambil memudar saat dibuka (200 ms) dan turun lebih cepat saat ditutup
+  (140 ms); bisa disela. Pratinjau jendela naik halus.
+- Ikon taskbar membesar halus saat di-hover; aplikasi baru tumbuh di tempatnya dan pulau
+  bergeser halus, tidak melompat. Penanda aplikasi aktif berupa garis warna aksen.
+- Menu klik kanan, menu tray, dan menu Daya gelap dengan sorotan warna aksen; sudut membulat
+  di Windows 11.
+- Semua animasi mengikuti setelan "Efek animasi" Windows (mati: langsung tanpa animasi).
+
 ## [1.1.2] - 2026-12-22
 
 ### Diperbaiki (taskbar)

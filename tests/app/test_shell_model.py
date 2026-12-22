@@ -174,7 +174,6 @@ def test_owner_by_folder_for_closed_app():
 
 
 def test_start_menu_paths(tmp_path):
-    from pathlib import Path
     from olympus.shell import appnames
     from olympus.shell.model import app_key
     d = tmp_path / "P"

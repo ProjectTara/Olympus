@@ -60,6 +60,12 @@ def main() -> int:
     # sendiri saat WM_ENDSESSION. Dua jalur ini dipakai bersama supaya tidak bergantung satu.
     app.commitDataRequest.connect(lambda _mgr: session_filter.handle(0x0011, 0))
     QTimer.singleShot(0, watchdog.start)
+    # Tema: aksen ikut Windows, animasi ikut "Efek animasi" Windows; dicek berkala.
+    from .ui import menustyle, theme
+    look = theme.current()
+    look.changed.connect(lambda: [w.update() for w in app.topLevelWidgets()])
+    look.start()
+    menustyle.install()
     shell.apply_config(reason="Olympus mulai")
     smoke = bool(os.environ.get("OLYMPUS_SMOKE_TEST"))
     if not config.existed and not smoke:
