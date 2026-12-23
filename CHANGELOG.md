@@ -16,6 +16,9 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 - Menu klik kanan, menu tray, dan menu Daya gelap dengan sorotan warna aksen; sudut membulat
   di Windows 11.
 - Semua animasi mengikuti setelan "Efek animasi" Windows (mati: langsung tanpa animasi).
+- Pratinjau jendela tidak lagi menempel di ikon pertama: saat kursor pindah ke ikon lain,
+  pratinjau langsung ikut pindah; ditutup saat kursor ke aplikasi tanpa jendela atau keluar
+  dari taskbar (kecuali naik ke pratinjau).
 
 ## [1.1.2] - 2026-12-22
 

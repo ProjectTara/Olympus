@@ -209,6 +209,9 @@ class IslandsWindow(QWidget):
         self._clock.timeout.connect(self.update)
         self._hover_timer = QTimer(self, singleShot=True, interval=450)
         self._hover_timer.timeout.connect(self._open_preview)
+        # Pratinjau ditutup kalau kursor tidak lagi di ikon berjendela atau di pratinjau itu.
+        self._preview_leave = QTimer(self, singleShot=True, interval=300)
+        self._preview_leave.timeout.connect(self._preview_leave_check)
         screen.geometryChanged.connect(lambda _g: self._place())
 
     # ------------------------------------------------------------ siklus hidup
@@ -235,7 +238,8 @@ class IslandsWindow(QWidget):
             self._ah_timer.start()
 
     def shutdown(self):
-        for t in (self._poll, self._status_timer, self._clock, self._hover_timer, self._ah_timer):
+        for t in (self._poll, self._status_timer, self._clock, self._hover_timer, self._ah_timer,
+                  self._preview_leave):
             t.stop()
         self._anim.stop()
         self._close_preview()
@@ -510,20 +514,44 @@ class IslandsWindow(QWidget):
             self.hover = h
             self._hover_timer.stop()
             if h and h[0] == "app":
-                self._hover_timer.start()
                 entry = self.entries[h[1]]
+                if self.preview is not None:
+                    # Pratinjau sudah terbuka: langsung pindah ke ikon ini, atau tutup kalau
+                    # aplikasinya tidak punya jendela (tidak menempel di ikon sebelumnya).
+                    if entry.windows:
+                        if self.preview.entry.key != entry.key:
+                            self._open_preview(h[1])
+                        self.preview.keep()
+                    else:
+                        self._close_preview()
+                else:
+                    self._hover_timer.start()
                 if not entry.running:
                     QToolTip.showText(e.globalPosition().toPoint(), entry.name, self)
-            elif h and h[0] in self.TOOLTIPS:
-                QToolTip.showText(e.globalPosition().toPoint(), self.TOOLTIPS[h[0]], self)
             else:
-                QToolTip.hideText()
+                if self.preview is not None:
+                    self._preview_leave.start()
+                if h and h[0] in self.TOOLTIPS:
+                    QToolTip.showText(e.globalPosition().toPoint(), self.TOOLTIPS[h[0]], self)
+                else:
+                    QToolTip.hideText()
             self.update()
 
     def leaveEvent(self, e):
         self.hover = None
         self._hover_timer.stop()
+        if self.preview is not None:
+            self._preview_leave.start()             # beri waktu kursor naik ke pratinjau
         self.update()
+
+    def _preview_leave_check(self):
+        if self.preview is None:
+            return
+        if self.preview.geometry().contains(QCursor.pos()):
+            return                                  # di pratinjau: pratinjau yang mengurus
+        if self.hover and self.hover[0] == "app" and self.entries[self.hover[1]].key == self.preview.entry.key:
+            return
+        self._close_preview()
 
     def mouseReleaseEvent(self, e):
         h = self.hit(e.position().toPoint())

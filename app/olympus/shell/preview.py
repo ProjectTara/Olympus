@@ -45,6 +45,10 @@ class PreviewPopup(QWidget):
         self._leave = QTimer(self, singleShot=True, interval=350)
         self._leave.timeout.connect(self.close_popup)
 
+    def keep(self):
+        """Kursor kembali ke ikon aplikasinya: jangan tutup."""
+        self._leave.stop()
+
     def item_rect(self, i: int) -> QRect:
         return QRect(PAD + i * (ITEM_W + PAD), PAD, ITEM_W, THUMB_H + TITLE_H)
 

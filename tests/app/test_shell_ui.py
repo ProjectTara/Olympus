@@ -769,3 +769,36 @@ def test_islands_glide_and_new_app_grows(islands, monkeypatch):
     assert w.tw.get("a:" + key) == 1.0 and not w.tw.moving()
     assert w.tw.get("Cw") == pytest.approx(w.layout_.center.width())
     assert not w.mask().contains(old_center.topLeft()) or w.layout_.center.contains(old_center.topLeft())
+
+
+@pytest.mark.gui
+def test_preview_follows_hover_and_closes_on_windowless_app(islands, monkeypatch):
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    w, api, app = islands
+    api.windows = api.windows + [WinInfo(21, "Catatan", "C:\\Apps\\notes.exe")]
+    w.refresh(force=True)
+    w.grab()
+
+    def move_to(i):
+        c = QPointF(w.layout_.slots[i].center())
+        w.mouseMoveEvent(QMouseEvent(QEvent.MouseMove, c, QPointF(w.mapToGlobal(c.toPoint())),
+                                     Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+
+    names = [e.name for e in w.entries]
+    chrome, notes, explorer = names.index("chrome"), names.index("notes"), names.index("File Explorer")
+    move_to(chrome)
+    w._open_preview()                                   # seperti timer hover
+    assert w.preview is not None and w.preview.entry.name == "chrome"
+    move_to(notes)                                      # pratinjau langsung pindah
+    assert w.preview is not None and w.preview.entry.name == "notes"
+    move_to(explorer)                                   # pin tanpa jendela: pratinjau ditutup
+    app.processEvents()
+    assert w.preview is None
+    move_to(chrome)
+    w._open_preview()
+    w.leaveEvent(None)                                  # kursor keluar, tidak ke pratinjau
+    monkeypatch.setattr("olympus.shell.islands.QCursor.pos", lambda: QPoint(-5000, -5000))
+    w._preview_leave_check()
+    app.processEvents()
+    assert w.preview is None
