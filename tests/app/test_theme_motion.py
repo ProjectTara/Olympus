@@ -111,3 +111,12 @@ def test_styled_menu_uses_accent(qapp, monkeypatch):
     monkeypatch.setattr(theme.current(), "accent", QColor("#e11d48"))
     menustyle.restyle()
     assert "rgba(225,29,72,0.38)" in sub.styleSheet()
+
+
+def test_restyle_skips_deleted_menus(qapp):
+    parent = QWidget()
+    menustyle.StyledMenu(parent)
+    parent.deleteLater()
+    from PySide6.QtCore import QCoreApplication, QEvent
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    menustyle.restyle()                                    # tidak boleh galat

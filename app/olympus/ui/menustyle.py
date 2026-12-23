@@ -74,7 +74,10 @@ class StyledMenu(QMenu):
 def restyle():
     qss = menu_qss(theme.accent())
     for m in list(_menus):
-        m.setStyleSheet(qss)
+        try:
+            m.setStyleSheet(qss)
+        except RuntimeError:                 # objek C++ sudah dihapus (induknya ditutup)
+            _menus.discard(m)
 
 
 _connected = False
