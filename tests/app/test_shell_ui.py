@@ -802,3 +802,52 @@ def test_preview_follows_hover_and_closes_on_windowless_app(islands, monkeypatch
     w._preview_leave_check()
     app.processEvents()
     assert w.preview is None
+
+
+@pytest.mark.gui
+def test_drag_pin_to_reorder(islands):
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    w, api, app = islands
+    w.pins.pin("C:\\Apps\\notes.exe", "Catatan")
+    w.pins.pin("C:\\Apps\\paint.exe", "Lukis")
+    w.refresh(force=True)
+    w.grab()
+    names = lambda: [e.name for e in w.entries]          # noqa: E731
+    pinned = [e.name for e in w.entries if e.pin is not None]
+    assert len(pinned) >= 3
+    first = pinned[0]
+
+    def ev(kind, x, buttons=Qt.LeftButton, button=Qt.LeftButton):
+        y = w.layout_.slots[0].center().y()
+        return QMouseEvent(kind, QPointF(x, y), QPointF(w.mapToGlobal(QPoint(int(x), y))),
+                           button, buttons, Qt.NoModifier)
+    x0 = w.layout_.slots[0].center().x()
+    x2 = w.layout_.slots[2].center().x()
+    w.mousePressEvent(ev(QEvent.MouseButtonPress, x0))
+    w.mouseMoveEvent(ev(QEvent.MouseMove, x0 + 3, button=Qt.NoButton))    # belum seret
+    assert w._drag is None
+    w.mouseMoveEvent(ev(QEvent.MouseMove, x2, button=Qt.NoButton))
+    assert w._drag is not None and w._drag["target"] == 2
+    assert w.display_order()[2] == 0
+    w.grab()                                             # gambar saat menyeret tidak galat
+    clicked = []
+    w.app_clicked = lambda i: clicked.append(i)
+    w.mouseReleaseEvent(ev(QEvent.MouseButtonRelease, x2, buttons=Qt.NoButton))
+    assert clicked == [] and w._drag is None             # bukan klik
+    assert [e.name for e in w.entries if e.pin is not None].index(first) == 2
+    assert [p.name for p in w.pins.pins].index(first) == 2       # tersimpan di pins.json
+    assert names()                                       # entri dibangun ulang
+
+
+@pytest.mark.gui
+def test_unpinned_app_cannot_be_dragged(islands):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    w, api, app = islands
+    w.refresh(force=True)
+    i = next(k for k, e in enumerate(w.entries) if e.pin is None)
+    c = w.layout_.slots[i].center()
+    w.mousePressEvent(QMouseEvent(QEvent.MouseButtonPress, QPointF(c), QPointF(c), Qt.LeftButton,
+                                  Qt.LeftButton, Qt.NoModifier))
+    assert w._press is None

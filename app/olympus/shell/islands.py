@@ -191,6 +191,9 @@ class IslandsWindow(QWidget):
         # Gerak halus: hover ikon, ikon baru tumbuh, pulau bergeser saat isinya berubah.
         self.tw = Tweens(self._tween_frame, self)
         self._known: set[str] = set()                # aplikasi yang sudah pernah tampil
+        # Seret untuk mengurutkan pin: tekan di ikon tersemat lalu geser lebih dari DRAG_PX.
+        self._press: tuple[QPoint, int] | None = None
+        self._drag: dict | None = None               # {"i": indeks, "target": slot, "x": kursor}
         self._ah_timer = QTimer(self, interval=120)
         self._ah_timer.timeout.connect(self._autohide_tick)
         self._provider = QFileIconProvider()
@@ -347,6 +350,8 @@ class IslandsWindow(QWidget):
 
     # ------------------------------------------------------------ data
     def refresh(self, force: bool = False):
+        if self._drag is not None and not force:
+            return                                   # sedang menyeret: urutan jangan berubah
         try:
             windows = self.api.list_windows()
             fg = self.api.foreground()
@@ -526,8 +531,66 @@ class IslandsWindow(QWidget):
             return ("status", 0)
         return None
 
+    # ------------------------------------------------------------ seret untuk urutkan
+    DRAG_PX = 6
+
+    def pinned_count(self) -> int:
+        return sum(1 for e in self.entries if e.pin is not None)
+
+    def display_order(self) -> list[int]:
+        """Urutan tampil: indeks entri per slot. Saat menyeret, ikon pindah ke slot tujuan."""
+        order = list(range(len(self.entries)))
+        if self._drag is not None:
+            order.remove(self._drag["i"])
+            order.insert(self._drag["target"], self._drag["i"])
+        return order
+
+    def _drag_target(self, x: float) -> int:
+        n = self.pinned_count()
+        slots = self.layout_.slots[:n]
+        return min(range(len(slots)), key=lambda k: abs(slots[k].center().x() - x)) if slots else 0
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            h = self.hit(e.position().toPoint())
+            if h and h[0] == "app" and self.entries[h[1]].pin is not None and self.pinned_count() > 1:
+                self._press = (e.position().toPoint(), h[1])
+
+    def _drag_move(self, e) -> bool:
+        """True kalau gerakan ini milik seret (jangan proses hover/pratinjau)."""
+        if self._press is None or not (e.buttons() & Qt.LeftButton):
+            return False
+        pos = e.position().toPoint()
+        if self._drag is None:
+            if (pos - self._press[0]).manhattanLength() < self.DRAG_PX:
+                return False
+            self._drag = {"i": self._press[1], "target": self._press[1], "x": float(pos.x())}
+            self._hover_timer.stop()
+            self._close_preview()
+            QToolTip.hideText()
+            self.hover = None
+        self._drag["x"] = float(pos.x())
+        self._drag["target"] = self._drag_target(pos.x())
+        self.update()
+        return True
+
+    def _drag_end(self) -> bool:
+        self._press = None
+        d, self._drag = self._drag, None
+        if d is None:
+            return False
+        if d["target"] != d["i"]:
+            key = self.entries[d["i"]].key
+            self.pins.move(key, d["target"])
+            log.info("pin %s dipindah ke posisi %d", self.entries[d["i"]].name, d["target"] + 1)
+            self.refresh(force=True)
+        self.update()
+        return True
+
     # ------------------------------------------------------------ mouse
     def mouseMoveEvent(self, e):
+        if self._drag_move(e):
+            return
         h = self.hit(e.position().toPoint())
         if h != self.hover:
             self.hover = h
@@ -573,6 +636,8 @@ class IslandsWindow(QWidget):
         self._close_preview()
 
     def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and self._drag_end():
+            return                                   # selesai menyeret: bukan klik
         h = self.hit(e.position().toPoint())
         if h is None:
             return
@@ -767,8 +832,12 @@ class IslandsWindow(QWidget):
         p.translate(shown[0].x() - lay.left.x(), 0)
         self._paint_left(p, lay.left)
         p.restore()
-        for i, slot in enumerate(lay.slots):
-            self._paint_app(p, i, slot)
+        order = self.display_order()
+        for pos, i in enumerate(order):
+            if self._drag is None or i != self._drag["i"]:
+                self._paint_app(p, i, lay.slots[pos])
+        if self._drag is not None:                       # ikon yang diseret di atas yang lain
+            self._paint_app(p, self._drag["i"], lay.slots[self._drag["target"]], lifted=True)
         p.save()
         p.translate(shown[2].x() - lay.right.x(), 0)
         self._paint_right(p)
@@ -813,13 +882,15 @@ class IslandsWindow(QWidget):
         p.drawLine(sc + QPointF(3, 3) * k, sc + QPointF(8, 8) * k)
         p.setPen(pen)
 
-    def _paint_app(self, p: QPainter, i: int, slot: QRect):
+    def _paint_app(self, p: QPainter, i: int, slot: QRect, lifted: bool = False):
         entry = self.entries[i]
         key = entry.key
         base = min(self.m.icon, slot.width() - 8)
+        if lifted:                                                       # ikut kursor langsung
+            self.tw.jump("x:" + key, self._drag["x"] - slot.width() / 2)
         sx = self.tw.to("x:" + key, float(slot.x()), REFLOW_MS)          # geser halus
         appear = self.tw.to("a:" + key, 1.0, ENTER_MS)                   # aplikasi baru tumbuh
-        hov = self.tw.to("h:" + key, 1.0 if self.hover == ("app", i) else 0.0, HOVER_MS)
+        hov = self.tw.to("h:" + key, 1.0 if lifted or self.hover == ("app", i) else 0.0, HOVER_MS)
         cx = sx + slot.width() / 2
         active = any(w.hwnd == self.fg for w in entry.windows)
         p.save()
@@ -831,6 +902,11 @@ class IslandsWindow(QWidget):
         scale = (0.6 + 0.4 * appear) * (1 + 0.12 * hov)
         size = base * scale
         rect = QRectF(cx - size / 2, slot.y() + (self.m.h - base) / 2 - 3 + (base - size), size, size)
+        if lifted:                                       # terangkat: sedikit naik, berbayang
+            rect.translate(0, -3)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(0, 0, 0, 70))
+            p.drawRoundedRect(rect.adjusted(-1, 3, 1, 5), size * 0.24, size * 0.24)
         if abs(scale - 1) < 1e-3:
             pm = self.sharp_icon(entry, base)
             p.drawPixmap(QPointF(round(rect.x()), round(rect.y())), pm)  # tepat piksel: tajam

@@ -5,6 +5,11 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Tampilan (tahap 3: seret untuk urutkan pin)
+- Tahan ikon tersemat lalu seret ke kiri/kanan: ikon terangkat mengikuti kursor, ikon lain
+  menyingkir halus, urutan tersimpan saat dilepas. Aplikasi yang tidak disematkan tidak ikut
+  diseret; geseran kecil (< 6 px) tetap dihitung klik.
+
 ### Tampilan (tahap 2: jendela Pengaturan dan kaca buram)
 - Jendela **Pengaturan** (Tray > Pengaturan…): Umum, Notch, Taskbar, Menu Mulai, Tampilan,
   Perangkat ini, Update. Sakelar dan pilihan langsung berlaku. Menu tray kini ringkas
