@@ -143,8 +143,9 @@ def accent_alpha(alpha: int) -> QColor:
 def on_accent() -> QColor:
     """Warna teks di atas latar aksen: hitam atau putih, yang kontrasnya lebih tinggi."""
     a = accent()
-    return QColor("#0d0e14") if contrast(a, QColor("#0d0e14")) >= contrast(a, QColor("#ffffff")) \
-        else QColor("#ffffff")
+    # Putih seperti tombol Windows selama cukup terbaca (>= 3:1, teks tombol tebal);
+    # aksen yang sangat cerah (kuning, hijau muda) memakai teks gelap.
+    return QColor("#ffffff") if contrast(a, QColor("#ffffff")) >= 3.0 else QColor("#0d0e14")
 
 
 def animations_enabled() -> bool:

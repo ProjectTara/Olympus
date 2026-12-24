@@ -5,6 +5,14 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Tampilan (tahap 2: jendela Pengaturan dan kaca buram)
+- Jendela **Pengaturan** (Tray > Pengaturan…): Umum, Notch, Taskbar, Menu Mulai, Tampilan,
+  Perangkat ini, Update. Sakelar dan pilihan langsung berlaku. Menu tray kini ringkas
+  (Pengaturan, Cek update, Salin info, Keluar); klik kanan pulau kanan tetap punya pilihan
+  cepat taskbar plus "Semua pengaturan…".
+- Opsi **Kaca buram (acrylic)** di Pengaturan > Tampilan untuk pulau taskbar dan Menu Mulai
+  (bawaan mati). Kalau Windows menolak, latar tetap solid.
+
 ### Tampilan (tahap 1: lebih mulus dan serasi)
 - Warna aksen ikut "Warna aksen" Windows (dicek tiap 5 detik; dicerahkan bila terlalu gelap
   untuk latar gelap): tombol Mulai, penanda aplikasi aktif, notch (timer, equalizer), Menu

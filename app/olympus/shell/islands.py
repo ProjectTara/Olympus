@@ -36,7 +36,7 @@ from . import appnames, iconloader, launching, winapi
 from .sharp import pixel_size, sharp_pixmap
 from .model import AppEntry, build_entries, click_action, is_helper, owner_by_folder
 from .pins import PinStore
-from ..ui import theme
+from ..ui import backdrop, theme
 from ..ui.menustyle import StyledMenu
 from ..ui.motion import ENTER_MS, HOVER_MS, REFLOW_MS, Tweens
 
@@ -156,7 +156,7 @@ class IslandsWindow(QWidget):
 
     def __init__(self, screen, pins: PinStore, api=winapi, state_dir=None, hotkey: bool = True,
                  custom=None, size: str = "sedang", align: str = "tengah", autohide: bool = False,
-                 seconds: bool = False):
+                 seconds: bool = False, glass: bool = False):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                          | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -168,6 +168,8 @@ class IslandsWindow(QWidget):
         self.api = api
         self.state_dir = state_dir
         self.hotkey = hotkey              # pintasan darurat hanya bisa didaftarkan sekali
+        self.glass = glass                # kaca buram diminta (Pengaturan > Tampilan)
+        self._glass_on = False            # dan benar-benar diterima Windows
         self.entries: list[AppEntry] = []
         self.fg = 0
         self.layout_: Layout | None = None
@@ -232,6 +234,7 @@ class IslandsWindow(QWidget):
             if self.hotkey and not self.api.register_hotkey(hwnd, HOTKEY_ID, winapi.MOD_CONTROL | winapi.MOD_ALT
                                             | winapi.MOD_SHIFT, winapi.KEY_T):
                 log.warning("pintasan darurat Ctrl+Alt+Shift+T gagal didaftarkan")
+        self._apply_glass()
         for t in (self._poll, self._status_timer, self._clock):
             t.start()
         if self.autohide:
@@ -260,8 +263,18 @@ class IslandsWindow(QWidget):
         self._relayout()
 
     # ------------------------------------------------------------ tampilan (pengaturan)
-    def set_look(self, size: str, align: str, autohide: bool, seconds: bool):
-        """Ukuran, posisi ikon, sembunyi otomatis, dan jam detik; berlaku langsung."""
+    def _apply_glass(self):
+        want = self.glass and winapi.IS_WINDOWS and self.isVisible()
+        if want or self._glass_on:
+            self._glass_on = backdrop.set_acrylic(int(self.winId()), want) and want
+        self._apply_mask()
+        self.update()
+
+    def set_look(self, size: str, align: str, autohide: bool, seconds: bool, glass: bool = False):
+        """Ukuran, posisi ikon, sembunyi otomatis, jam detik, kaca buram; berlaku langsung."""
+        if glass != self.glass:
+            self.glass = glass
+            self._apply_glass()
         m = SIZES.get(size, _M)
         if m != self.m:
             self.m = m
@@ -472,7 +485,13 @@ class IslandsWindow(QWidget):
                 if lay is None:
                     continue
                 for r in (lay.left, lay.center, lay.right):
-                    region = region.united(QRegion(r, QRegion.Rectangle))
+                    if self._glass_on:
+                        # kaca buram mengikuti mask: bersudut bulat seperti pulaunya
+                        path = QPainterPath()
+                        path.addRoundedRect(QRectF(r), 18, 18)
+                        region = region.united(QRegion(path.toFillPolygon().toPolygon()))
+                    else:
+                        region = region.united(QRegion(r, QRegion.Rectangle))
         self.setMask(region)
 
     def _tween_frame(self):
@@ -741,7 +760,7 @@ class IslandsWindow(QWidget):
         for r in shown:
             path = QPainterPath()
             path.addRoundedRect(r, 18, 18)
-            p.fillPath(path, BG)
+            p.fillPath(path, backdrop.GLASS_BG if self._glass_on else BG)
             p.setPen(QColor(255, 255, 255, 26))
             p.drawPath(path)
         p.save()

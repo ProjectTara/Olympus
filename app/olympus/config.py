@@ -34,6 +34,7 @@ DEFAULTS: dict = {
     "taskbar_sembunyi_otomatis": False,
     "jam_taskbar_detik": False,
     "ikut_pratinjau": False,     # Cek update juga melihat versi pratinjau bertanda tangan
+    "kaca_buram": False,         # latar kaca buram (acrylic) di pulau taskbar dan Menu Mulai
 }
 
 # Nilai yang diizinkan untuk pengaturan berbentuk pilihan.

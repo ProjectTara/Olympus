@@ -11,10 +11,11 @@ from __future__ import annotations
 import getpass
 import logging
 import threading
+import sys
 import time
 
 from PySide6.QtCore import QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QRegion
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView,
                                QListWidget, QListWidgetItem, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
@@ -24,7 +25,7 @@ from . import apps, iconloader, winapi
 from .islands import letter_icon
 from .model import app_key
 from .sharp import sharp_pixmap
-from ..ui import theme
+from ..ui import backdrop, theme
 from ..ui.menustyle import StyledMenu
 from ..ui.motion import WindowMotion
 
@@ -117,6 +118,7 @@ class StartPanel(QWidget):
         self.setWindowTitle("Olympus Mulai")
         self.setStyleSheet(style(theme.accent()))
         self.motion = WindowMotion(self, dy=14)
+        self.glass, self._glass_on = False, False
         theme.current().changed.connect(self.apply_theme)
         self.catalog = catalog
         self.api = api
@@ -238,6 +240,29 @@ class StartPanel(QWidget):
             self.dismiss()
         elif time.monotonic() - self._hidden_at > 0.25:
             self.open_at(anchor, screen)
+
+    def set_glass(self, on: bool):
+        """Kaca buram (Pengaturan > Tampilan); dipasang saat panel tampil."""
+        self.glass = bool(on)
+        if self.isVisible():
+            self._apply_glass()
+
+    def _apply_glass(self):
+        want = self.glass and sys.platform == "win32"
+        if want or self._glass_on:
+            self._glass_on = backdrop.set_acrylic(int(self.winId()), want) and want
+        if self._glass_on:
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(self.rect()), 18, 18)
+            self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        else:
+            self.clearMask()
+        self.update()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self.glass != self._glass_on:
+            self._apply_glass()
 
     def dismiss(self):
         """Tutup panel dengan animasi (turun + memudar, lebih cepat dari membuka)."""
@@ -416,6 +441,6 @@ class StartPanel(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         path = QPainterPath()
         path.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 18, 18)
-        p.fillPath(path, theme.BG_POPUP)
+        p.fillPath(path, backdrop.GLASS_BG if self._glass_on else theme.BG_POPUP)
         p.setPen(QColor(255, 255, 255, 30))
         p.drawPath(path)

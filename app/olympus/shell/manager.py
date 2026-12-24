@@ -115,13 +115,16 @@ class ShellManager(QObject):
     def look(self) -> dict:
         c = self.config
         return {"size": c["ukuran_taskbar"], "align": c["posisi_ikon_taskbar"],
-                "autohide": c["taskbar_sembunyi_otomatis"], "seconds": c["jam_taskbar_detik"]}
+                "autohide": c["taskbar_sembunyi_otomatis"], "seconds": c["jam_taskbar_detik"],
+                "glass": c["kaca_buram"]}
 
     def apply_look(self):
         """Ukuran, posisi ikon, sembunyi otomatis, jam detik: berlaku langsung di semua monitor."""
         look = self.look()
         for w in self.windows.values():
             w.set_look(**look)
+        if self.start_panel is not None:
+            self.start_panel.set_glass(look["glass"])
 
     def _hold_islands(self) -> bool:
         return self.peeking or (self.start_panel is not None and self.start_panel.isVisible())
@@ -309,6 +312,7 @@ class ShellManager(QObject):
             from .startmenu import AppCatalog, StartPanel
             self.catalog = AppCatalog()
             self.start_panel = StartPanel(self.catalog, self.api, custom=self.custom)
+            self.start_panel.set_glass(self.config["kaca_buram"])
         self.start_panel.toggle_at(anchor, screen)
 
     def disable(self):

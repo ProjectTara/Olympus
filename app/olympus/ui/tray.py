@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QLabel, QSystemTrayIco
 from .. import APP_NAME, VERSION, autostart, background, diag, transfer, update_client
 from . import dialogs
 from .logo import app_icon
-from .menus import add_notch_settings, add_taskbar_look, add_taskbar_setting
+from .menus import add_taskbar_look
 from olympus_launcher import EXIT_RESTART
 from olympus_launcher.state import Layout
 from .menustyle import StyledMenu
@@ -78,48 +78,56 @@ class TrayApp:
             self.timer.start()
 
     def build_menu(self):
-        """Dibangun ulang setelah impor pengaturan supaya tanda centang ikut berubah."""
+        """Menu tray ringkas; semua pengaturan ada di jendela Pengaturan."""
         self.menu.clear()
         title = QAction(f"{APP_NAME} {VERSION}", self.menu)
         title.setEnabled(False)
         self.menu.addAction(title)
         self.menu.addSeparator()
-        if self.shell is not None:
-            self.act_taskbar = add_taskbar_setting(self.menu, self.config, self._on_setting)
-            if not getattr(self, "_shell_hooked", False):
-                self.shell.notify.connect(self._on_shell_notify)
-                # klik kanan pulau kanan: menu Taskbar Olympus yang sama
-                self.shell.look_menu = lambda m: add_taskbar_look(m, self.config, self._on_setting)
-                self._shell_hooked = True
-            self.menu.addSeparator()
-        if self.notches is not None:
-            add_notch_settings(self.menu, self.config, self._on_setting)
-            self.menu.addSeparator()
-            if not getattr(self, "_notch_hooked", False):
-                # Klik kanan notch membuka menu yang sama dengan ikon tray.
-                self.notches.menu_requested.connect(lambda pos: self.menu.popup(pos))
-                self._notch_hooked = True
-        perangkat = self.menu.addMenu("Perangkat ini")
-        self.act_auto = perangkat.addAction("Jalankan saat masuk Windows")
-        self.act_auto.setCheckable(True)
-        self.act_auto.setChecked(autostart.is_enabled())
-        self.act_auto.toggled.connect(self.set_autostart)
-        self.act_preview = perangkat.addAction("Ikut versi pratinjau")
-        self.act_preview.setCheckable(True)
-        self.act_preview.setChecked(self.config["ikut_pratinjau"])
-        self.act_preview.setToolTip("Tetap wajib bertanda tangan. Dilepas: tidak turun versi, "
-                                    "menunggu rilis resmi berikutnya.")
-        self.act_preview.toggled.connect(self.set_previews)
-        perangkat.addSeparator()
-        perangkat.addAction("Ekspor pengaturan…").triggered.connect(self.export_settings)
-        perangkat.addAction("Impor pengaturan…").triggered.connect(self.import_settings)
+        self.menu.addAction("Pengaturan…").triggered.connect(lambda: self.open_settings())
+        self.menu.addSeparator()
+        if self.shell is not None and not getattr(self, "_shell_hooked", False):
+            self.shell.notify.connect(self._on_shell_notify)
+            # klik kanan pulau kanan: menu Taskbar Olympus singkat + jalan ke Pengaturan
+            self.shell.look_menu = self._look_menu
+            self._shell_hooked = True
+        if self.notches is not None and not getattr(self, "_notch_hooked", False):
+            # Klik kanan notch membuka menu yang sama dengan ikon tray.
+            self.notches.menu_requested.connect(lambda pos: self.menu.popup(pos))
+            self._notch_hooked = True
         self.act_check = self.menu.addAction("Cek update")
         self.act_check.triggered.connect(lambda: self.check(manual=True))
         self.act_check.setEnabled(not self.busy)
         self.menu.addAction("Salin info untuk laporan masalah").triggered.connect(self.copy_diagnostics)
-        self.menu.addAction("Buka folder log").triggered.connect(self.open_logs)
         self.menu.addSeparator()
         self.menu.addAction("Keluar").triggered.connect(lambda: self.app.exit(0))
+        if getattr(self, "settings", None) is not None:
+            self.settings.refresh()
+
+    def _look_menu(self, m):
+        add_taskbar_look(m, self.config, self._on_setting)
+        m.addSeparator()
+        m.addAction("Semua pengaturan…", lambda: self.open_settings("Taskbar"))
+
+    def open_settings(self, page: str | None = None):
+        if getattr(self, "settings", None) is None:
+            from .settings import Actions, SettingsWindow
+            self.settings = SettingsWindow(self.config, Actions(
+                on_change=self._on_setting,
+                autostart_get=autostart.is_enabled,
+                autostart_set=self.set_autostart,
+                previews_set=self.set_previews,
+                export=self.export_settings,
+                import_=self.import_settings,
+                check_update=lambda: self.check(manual=True),
+                copy_info=self.copy_diagnostics,
+                open_logs=self.open_logs,
+                version=f"{APP_NAME} {VERSION}",
+                has_notch=self.notches is not None,
+                has_shell=self.shell is not None))
+            self.settings.setWindowIcon(make_icon())
+        self.settings.open(page)
+        return self.settings
 
     # ------------------------------------------------------------ perangkat
     @property
@@ -140,9 +148,8 @@ class TrayApp:
 
     def set_autostart(self, on: bool):
         if not autostart.set_enabled(on, self.layout.home):
-            self.act_auto.blockSignals(True)
-            self.act_auto.setChecked(autostart.is_enabled())
-            self.act_auto.blockSignals(False)
+            if getattr(self, "settings", None) is not None:
+                self.settings.refresh()           # sakelar kembali ke keadaan sebenarnya
             self._message("Pengaturan Windows menolak perubahan ini (kebijakan kantor?).")
 
     def export_settings(self):
@@ -204,8 +211,9 @@ class TrayApp:
         if key == "monitor_taskbar":
             self.shell.apply_config(force=True, reason=f"monitor taskbar diubah ke {value}")
         elif key in ("ukuran_taskbar", "posisi_ikon_taskbar", "taskbar_sembunyi_otomatis",
-                     "jam_taskbar_detik"):
-            self.shell.apply_look()
+                     "jam_taskbar_detik", "kaca_buram"):
+            if self.shell is not None:
+                self.shell.apply_look()
         elif key == "tombol_win_mulai":
             self.shell.apply_winkey()
         elif key == "taskbar_aktif":
@@ -216,13 +224,14 @@ class TrayApp:
                 self.config.save()
             self.shell.apply_config(reason="Ganti taskbar Windows " + ("dinyalakan" if value
                                                                          else "dimatikan"))
-        else:
+        elif self.notches is not None:
             self.notches.apply_config()
+        if getattr(self, "settings", None) is not None and self.settings.isVisible():
+            self.settings.refresh()               # perubahan dari klik kanan pulau ikut tampil
 
     def _on_shell_notify(self, text: str):
-        self.act_taskbar.blockSignals(True)
-        self.act_taskbar.setChecked(self.config["taskbar_aktif"])
-        self.act_taskbar.blockSignals(False)
+        if getattr(self, "settings", None) is not None:
+            self.settings.refresh()               # mis. taskbar dimatikan karena darurat
         self.notify(text)
 
     def show_first_run_hint(self):
@@ -267,6 +276,8 @@ class TrayApp:
             return
         self.busy = True
         self.act_check.setEnabled(False)
+        if getattr(self, "settings", None) is not None:
+            self.settings.check_button.setEnabled(False)
         previews = self.config["ikut_pratinjau"]
         threading.Thread(target=lambda: self.bridge.checked.emit(update_client.check(previews), manual),
                          daemon=True).start()
@@ -308,6 +319,8 @@ class TrayApp:
     def _done(self):
         self.busy = False
         self.act_check.setEnabled(True)
+        if getattr(self, "settings", None) is not None:
+            self.settings.check_button.setEnabled(True)
 
     # ------------------------------------------------------------ lain-lain
     def notify(self, text: str, error: bool = False):

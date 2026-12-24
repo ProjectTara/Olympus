@@ -148,20 +148,19 @@ def test_tray_device_menu_and_import(qapp, tmp_path, monkeypatch):
     layout = Layout(tmp_path).ensure()
     cfg = Config(layout.config / "settings.json").load()
     tray = TrayApp(qapp, layout, cfg)
-    names = [a.text() for a in tray.menu.actions()]
-    assert "Perangkat ini" in names and "Cek update" in names
-    sub = next(a.menu() for a in tray.menu.actions() if a.text() == "Perangkat ini")
-    assert [a.text() for a in sub.actions() if a.text()] == [
-        "Jalankan saat masuk Windows", "Ikut versi pratinjau", "Ekspor pengaturan…",
-        "Impor pengaturan…"]
-    prev = next(a for a in sub.actions() if a.text() == "Ikut versi pratinjau")
-    assert prev.isCheckable() and not prev.isChecked()
+    names = [a.text() for a in tray.menu.actions() if a.text()]
+    assert names == ["Olympus " + __import__("olympus").VERSION, "Pengaturan…", "Cek update",
+                     "Salin info untuk laporan masalah", "Keluar"]
+    win = tray.open_settings("Perangkat ini")
+    assert win.stack.currentWidget() is win.pages["Perangkat ini"]
+    prev = win.toggles["ikut_pratinjau"]
+    assert not prev.isChecked()
     import olympus.ui.tray as tray_mod
     checked = []
     monkeypatch.setattr(tray_mod.update_client, "check",
                         lambda previews=False: checked.append(previews) or {"status": "none"})
     monkeypatch.setattr(tray_mod.dialogs, "info", lambda *a, **k: None)   # tanpa tray: dialog
-    prev.trigger()                                        # nyala: cek update ikut pratinjau
+    prev.click()                                          # nyala: cek update ikut pratinjau
     assert cfg["ikut_pratinjau"] is True
     end = __import__("time").monotonic() + 3
     while (not checked or tray.busy) and __import__("time").monotonic() < end:
@@ -172,11 +171,13 @@ def test_tray_device_menu_and_import(qapp, tmp_path, monkeypatch):
     transfer.export_file(f, cfg, None, "v1.0.1")
     data = json.loads(f.read_text())
     data["pengaturan"]["jam_notch"] = "mati"
+    data["pengaturan"]["kaca_buram"] = True
     f.write_text(json.dumps(data))
     rep = tray.import_from(f)
     assert rep is not None and cfg["jam_notch"] == "mati"
     assert json.loads((layout.config / "settings.json").read_text())["jam_notch"] == "mati"
-    assert "Perangkat ini" in [a.text() for a in tray.menu.actions()]   # menu dibangun ulang
+    assert win.toggles["kaca_buram"].isChecked()          # jendela Pengaturan ikut diperbarui
+    win.close()
     tray.quit_timer.stop()
     if tray.tray is not None:
         tray.tray.hide()
