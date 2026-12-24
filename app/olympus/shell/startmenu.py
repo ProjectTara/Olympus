@@ -14,7 +14,7 @@ import threading
 import sys
 import time
 
-from PySide6.QtCore import QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QRegion
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView,
                                QListWidget, QListWidgetItem, QPushButton,
@@ -147,6 +147,8 @@ class StartPanel(QWidget):
         self.list.setWordWrap(True)
         self.list.setTextElideMode(Qt.ElideRight)
         self.list.itemClicked.connect(lambda it: self.launch_item(it))
+        # Keyboard di daftar: Enter membuka ikon yang disorot; huruf kembali ke kotak cari.
+        self.list.installEventFilter(self)
         self.count = QLabel("")
         self.count.setProperty("kind", "dim")
         self.count.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -280,6 +282,24 @@ class StartPanel(QWidget):
                 self.dismiss()
                 self._hidden_at = time.monotonic()
         super().changeEvent(e)
+
+    def eventFilter(self, obj, e):
+        if obj is self.list and e.type() == QEvent.KeyPress:
+            if e.key() in (Qt.Key_Return, Qt.Key_Enter):
+                item = self.list.currentItem()
+                if item is not None:
+                    self.launch_item(item)
+                return True
+            text = e.text()
+            if text and text.isprintable() and not (e.modifiers() & (Qt.ControlModifier | Qt.AltModifier)):
+                self.search.setFocus()
+                self.search.insert(text)                 # lanjut mengetik tanpa klik kotak cari
+                return True
+            if e.key() == Qt.Key_Backspace:
+                self.search.setFocus()
+                self.search.backspace()
+                return True
+        return super().eventFilter(obj, e)
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape and self.confirm_bar.isVisible():

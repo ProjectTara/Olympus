@@ -376,3 +376,30 @@ def test_write_ico_has_all_sizes(qapp_start, tmp_path):
     assert dims == [16, 20, 24, 32, 40, 48, 64, 256]
     first_offset = struct.unpack("<I", data[6 + 12:6 + 16])[0]
     assert data[first_offset:first_offset + 8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_keyboard_arrows_then_enter_launches(qapp_start, tmp_path):
+    from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    from olympus.shell.startmenu import AppCatalog, StartPanel
+    for n in ("Brave", "Chrome", "Discord"):
+        (tmp_path / f"{n}.lnk").write_text("")
+    launched = []
+    panel = StartPanel(AppCatalog(shortcut_dirs=[tmp_path], store_loader=lambda: []), api=None,
+                       launcher=launched.append)
+    panel.open_at(QPoint(100, 900), qapp_start.primaryScreen())
+
+    def key(target, k, text=""):
+        QApplication.sendEvent(target, QKeyEvent(QEvent.KeyPress, k, Qt.NoModifier, text))
+    key(panel, Qt.Key_Right)                                # panah: sorotan masuk daftar
+    key(panel.list, Qt.Key_Right)
+    assert panel.list.currentItem() is not None
+    chosen = panel.list.currentItem().text()
+    key(panel.list, Qt.Key_Return)                          # Enter di daftar: buka yang disorot
+    assert [a.name for a in launched] == [chosen]
+    panel.open_at(QPoint(100, 900), qapp_start.primaryScreen())
+    key(panel, Qt.Key_Down)
+    key(panel.list, Qt.Key_D, "d")                          # mengetik di daftar: ke kotak cari
+    assert panel.search.text() == "d"
+    panel.deleteLater()

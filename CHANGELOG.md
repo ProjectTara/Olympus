@@ -5,6 +5,10 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (Menu Mulai)
+- Enter tidak membuka aplikasi setelah memilih dengan tombol panah: Enter di daftar kini membuka
+  ikon yang disorot. Mengetik saat sorotan di daftar langsung masuk ke kotak cari.
+
 ### Tampilan (tahap 3: seret untuk urutkan pin)
 - Tahan ikon tersemat lalu seret ke kiri/kanan: ikon terangkat mengikuti kursor, ikon lain
   menyingkir halus, urutan tersimpan saat dilepas. Aplikasi yang tidak disematkan tidak ikut
