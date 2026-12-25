@@ -19,7 +19,7 @@ jobs:
   pratinjau:
     uses: ./.github/workflows/build-installer.yml
     with:
-      version: v1.1.3      # versi rilis berikutnya; folder terpasang: v1.1.3-pratinjau.<run>
+      version: v1.1.4      # versi rilis berikutnya; folder terpasang: v1.1.4-pratinjau.<run>
       channel: pratinjau
       release_tag: pratinjau
       prerelease: true
@@ -32,7 +32,7 @@ jobs:
         $env:OLYMPUS_SUMBER = 'https://github.com/ProjectTara/Olympus/releases/download/pratinjau'; irm "$env:OLYMPUS_SUMBER/pasang.ps1" | iex
         ```
 
-        Versi terpasang bernama `v1.1.3-pratinjau.N`. Rilis resmi v1.1.3 menggantikannya lewat update
+        Versi terpasang bernama `v1.1.4-pratinjau.N`. Rilis resmi v1.1.4 menggantikannya lewat update
         biasa; rilis lama (v1.0.x) tidak dianggap update.
 
         - `Olympus-Setup-*.exe`: dipasang per pengguna ke `%LOCALAPPDATA%\Olympus`, tanpa admin.
