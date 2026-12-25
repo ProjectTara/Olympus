@@ -5,6 +5,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+## [1.1.3] - 2026-12-25
+
 ### Diperbaiki (Menu Mulai)
 - Enter tidak membuka aplikasi setelah memilih dengan tombol panah: Enter di daftar kini membuka
   ikon yang disorot. Mengetik saat sorotan di daftar langsung masuk ke kotak cari.
@@ -36,6 +38,9 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 - Pratinjau jendela tidak lagi menempel di ikon pertama: saat kursor pindah ke ikon lain,
   pratinjau langsung ikut pindah; ditutup saat kursor ke aplikasi tanpa jendela atau keluar
   dari taskbar (kecuali naik ke pratinjau).
+
+### Lain-lain
+- Log tidak lagi mencatat "nama aplikasi dari Menu Mulai" tiap 10 menit, hanya saat jumlahnya berubah.
 
 ## [1.1.2] - 2026-12-22
 

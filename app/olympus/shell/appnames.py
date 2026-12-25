@@ -59,8 +59,10 @@ def _scan_both(dirs) -> tuple[dict[str, str], dict[str, str]]:
 
 def _store(result):
     global _names, _paths
+    changed = len(result[0]) != len(_names)
     _names, _paths = result
-    log.info("%d nama aplikasi dari Menu Mulai", len(_names))
+    if changed:                       # dibaca ulang tiap 10 menit; catat hanya kalau berubah
+        log.info("%d nama aplikasi dari Menu Mulai", len(_names))
 
 
 def app_paths() -> list[str]:
