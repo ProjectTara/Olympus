@@ -8,6 +8,9 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 ### Diperbaiki (pratinjau jendela)
 - Jendela tidak bisa ditutup dari pratinjau: kini ada tombol × di pojok kanan atas pratinjau
   yang disorot (merah saat diarahkan). Klik tengah tetap menutup.
+- Tutup jendela memakai perintah yang sama dengan tombol × jendela (SC_CLOSE). Kalau jendela
+  masih terbuka 1,5 detik kemudian, Olympus memberi tahu alasannya: aplikasi yang berjalan
+  sebagai administrator tidak bisa ditutup oleh program biasa (aturan keamanan Windows).
 
 ## [1.1.3] - 2026-12-25
 

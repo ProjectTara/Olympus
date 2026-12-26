@@ -22,6 +22,7 @@ MAX_ITEMS = 6
 
 class PreviewPopup(QWidget):
     closed = Signal()
+    close_requested = Signal(int, str)       # hwnd, judul: islands menutup dan memeriksa hasilnya
 
     def __init__(self, entry: AppEntry, api, anchor: QPoint, screen):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -99,13 +100,13 @@ class PreviewPopup(QWidget):
         if i < 0:
             return
         if e.button() == Qt.LeftButton and self.close_rect(i).contains(e.position().toPoint()):
-            self.api.close_window(self.windows[i].hwnd)
+            self.close_requested.emit(self.windows[i].hwnd, self.windows[i].title)
             self.close_popup()
         elif e.button() == Qt.LeftButton:
             self.api.activate(self.windows[i].hwnd)
             self.close_popup()
         elif e.button() == Qt.MiddleButton:
-            self.api.close_window(self.windows[i].hwnd)
+            self.close_requested.emit(self.windows[i].hwnd, self.windows[i].title)
             self.close_popup()
 
     @staticmethod

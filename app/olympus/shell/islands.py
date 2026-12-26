@@ -766,7 +766,7 @@ class IslandsWindow(QWidget):
         if entry.windows:
             m.addSeparator()
             label = "Tutup jendela" if len(entry.windows) == 1 else f"Tutup {len(entry.windows)} jendela"
-            m.addAction(label, lambda: [self.api.close_window(w.hwnd) for w in entry.windows])
+            m.addAction(label, lambda: self.close_windows([w.hwnd for w in entry.windows], entry.name))
         m.popup(pos)
 
     # ------------------------------------------------------------ pratinjau
@@ -783,7 +783,32 @@ class IslandsWindow(QWidget):
         anchor = self.mapToGlobal(QPoint(slot.center().x(), slot.top()))
         self.preview = PreviewPopup(self.entries[index], self.api, anchor, self.screen_)
         self.preview.closed.connect(self._preview_closed)
+        name = self.entries[index].name
+        self.preview.close_requested.connect(lambda h, t, n=name: self.close_windows([h], n))
         self.preview.motion.show_at(self.preview.pos())
+
+    CLOSE_CHECK_MS = 1500
+
+    def close_windows(self, hwnds: list[int], name: str):
+        """Minta jendela menutup, lalu periksa: jendela aplikasi administrator tidak bisa
+        ditutup proses biasa (Windows membuang pesannya tanpa galat), jadi beri tahu pengguna."""
+        for h in hwnds:
+            self.api.close_window(h)
+        QTimer.singleShot(self.CLOSE_CHECK_MS, lambda: self._check_closed(hwnds, name))
+
+    def _check_closed(self, hwnds: list[int], name: str):
+        alive = [h for h in hwnds if getattr(self.api, "window_open", lambda _h: False)(h)]
+        if not alive:
+            return
+        elevated = getattr(self.api, "is_elevated", lambda _h: False)(alive[0])
+        if elevated is not False:
+            text = (f"{name} berjalan sebagai administrator, jadi Windows tidak mengizinkan Olympus "
+                    "menutupnya. Tutup dari jendelanya sendiri.")
+        else:
+            text = (f"{name} tidak menutup. Mungkin aplikasinya sedang menunggu jawaban "
+                    "(simpan perubahan?) atau memilih tetap berjalan.")
+        log.info("jendela %s tidak tertutup (administrator: %s)", name, elevated)
+        self.message.emit(text)
 
     def _close_preview(self):
         if self.preview is not None:

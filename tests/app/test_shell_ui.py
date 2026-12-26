@@ -874,3 +874,22 @@ def test_preview_close_button_closes_window(islands):
     assert closed == [hwnd]
     app.processEvents()
     assert w.preview is None
+
+
+@pytest.mark.gui
+def test_window_that_stays_open_is_explained(islands):
+    w, api, app = islands
+    msgs = []
+    w.message.connect(msgs.append)
+    api.window_open = lambda h: True
+    api.is_elevated = lambda h: True
+    w.close_windows([11], "Lossless Scaling")
+    w._check_closed([11], "Lossless Scaling")
+    assert "administrator" in msgs[-1]
+    api.is_elevated = lambda h: False
+    w._check_closed([11], "Notepad")
+    assert "tidak menutup" in msgs[-1]
+    api.window_open = lambda h: False                    # tertutup: diam
+    n = len(msgs)
+    w._check_closed([11], "Notepad")
+    assert len(msgs) == n

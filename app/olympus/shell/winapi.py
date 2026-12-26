@@ -78,6 +78,12 @@ if IS_WINDOWS:
     _SetWindowPos = _fn(user32, "SetWindowPos", wt.BOOL, wt.HWND, wt.HWND, ctypes.c_int,
                         ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT)
     _OpenProcess = _fn(kernel32, "OpenProcess", wt.HANDLE, wt.DWORD, wt.BOOL, wt.DWORD)
+    _GetCurrentProcess = _fn(kernel32, "GetCurrentProcess", wt.HANDLE)
+    advapi32 = ctypes.windll.advapi32
+    _OpenProcessToken = _fn(advapi32, "OpenProcessToken", wt.BOOL, wt.HANDLE, wt.DWORD,
+                            ctypes.POINTER(wt.HANDLE))
+    _GetTokenInformation = _fn(advapi32, "GetTokenInformation", wt.BOOL, wt.HANDLE, ctypes.c_int,
+                               ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD))
     _CloseHandle = _fn(kernel32, "CloseHandle", wt.BOOL, wt.HANDLE)
     _QueryFullProcessImageNameW = _fn(kernel32, "QueryFullProcessImageNameW", wt.BOOL, wt.HANDLE,
                                       wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD))
@@ -96,6 +102,8 @@ if IS_WINDOWS:
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
     SW_HIDE, SW_SHOW, SW_RESTORE, SW_MINIMIZE = 0, 5, 9, 6
     WM_CLOSE = 0x0010
+    WM_SYSCOMMAND, SC_CLOSE = 0x0112, 0xF060
+    TOKEN_QUERY, TOKEN_ELEVATION = 0x0008, 20
 
     def _abd(hwnd=None) -> "APPBARDATA":
         d = APPBARDATA()
@@ -227,9 +235,50 @@ def minimize(hwnd: int):
         _ShowWindow(hwnd, SW_MINIMIZE)
 
 
-def close_window(hwnd: int):
-    if IS_WINDOWS:
-        _PostMessageW(hwnd, WM_CLOSE, 0, 0)
+def close_window(hwnd: int) -> bool:
+    """Tutup seperti tombol × jendela itu (SC_CLOSE), WM_CLOSE sebagai cadangan.
+    Jendela milik aplikasi administrator mengabaikan pesan ini (UIPI); lihat is_elevated."""
+    if not IS_WINDOWS:
+        return False
+    return bool(_PostMessageW(hwnd, WM_SYSCOMMAND, SC_CLOSE, 0) or _PostMessageW(hwnd, WM_CLOSE, 0, 0))
+
+
+def window_open(hwnd: int) -> bool:
+    return bool(IS_WINDOWS and hwnd and _IsWindow(hwnd) and _IsWindowVisible(hwnd))
+
+
+def _token_elevated(handle) -> bool | None:
+    tok = wt.HANDLE()
+    if not _OpenProcessToken(handle, TOKEN_QUERY, ctypes.byref(tok)):
+        return None
+    try:
+        val, size = wt.DWORD(), wt.DWORD()
+        if not _GetTokenInformation(tok, TOKEN_ELEVATION, ctypes.byref(val), ctypes.sizeof(val),
+                                    ctypes.byref(size)):
+            return None
+        return bool(val.value)
+    finally:
+        _CloseHandle(tok)
+
+
+def is_elevated(hwnd: int) -> bool | None:
+    """True kalau jendela milik proses administrator (dan Olympus tidak), None kalau tidak
+    bisa dibaca (token proses administrator biasanya tertutup bagi proses biasa)."""
+    if not IS_WINDOWS:
+        return False
+    pid = wt.DWORD()
+    _GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = _OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+    if not h:
+        return None
+    try:
+        theirs = _token_elevated(h)
+    finally:
+        _CloseHandle(h)
+    mine = _token_elevated(_GetCurrentProcess())
+    if mine:
+        return False                 # Olympus sendiri administrator: tidak terhalang
+    return theirs
 
 
 def launch(path: str):
