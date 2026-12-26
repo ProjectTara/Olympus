@@ -9,14 +9,16 @@ Kunci, Keluar akun, Mulai ulang, Matikan.
 from __future__ import annotations
 
 import getpass
+import json
 import logging
 import threading
 import sys
 import time
+from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QRegion
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView,
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QRegion
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListView, QStyle, QStyledItemDelegate,
                                QListWidget, QListWidgetItem, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
@@ -31,7 +33,9 @@ from ..ui.motion import WindowMotion
 
 log = logging.getLogger("olympus.shell.start")
 
-SIZE = (600, 540)
+SIZE = (600, 660)
+RECENT_MAX = 6
+ROW_MAX = 6
 ICON_PX = 36
 REFRESH_AFTER_S = 600
 STYLE = """
@@ -47,6 +51,10 @@ QPushButton { background: rgba(255,255,255,0.07); border: none; border-radius: 1
               padding: 7px 12px; }
 QPushButton:hover { background: rgba(255,255,255,0.14); }
 QLabel[kind="dim"] { color: #9a9db5; }
+QLabel[kind="bagian"] { color: #a6a9c2; font-size: 9pt; font-weight: 600; }
+QPushButton#huruf { padding: 2px 0; min-width: 22px; max-width: 22px; border-radius: 6px;
+                    font-size: 9pt; background: rgba(255,255,255,0.06); }
+QPushButton#huruf:hover { background: @ACCENT30@; }
 QWidget#konfirmasi { background: rgba(255,90,110,0.12); border: 1px solid rgba(255,90,110,0.35);
                      border-radius: 12px; }
 QPushButton#bahaya { background: #e5484d; color: white; font-weight: 600; }
@@ -110,8 +118,98 @@ class AppCatalog(QObject):
         self.changed.emit()
 
 
+FG_TEXT = QColor("#f2f2f7")
+
+
+def initial(name: str) -> str:
+    c = name.strip()[:1].upper()
+    return c if c.isalpha() else "#"
+
+
+def match_span(name: str, query: str) -> tuple[int, int]:
+    """Bagian nama yang cocok dengan kueri (untuk ditebalkan); (-1, 0) kalau tidak ada."""
+    q = query.strip().casefold()
+    if not q:
+        return -1, 0
+    i = name.casefold().find(q)
+    return (i, len(q)) if i >= 0 else (-1, 0)
+
+
+class RecentApps:
+    """Aplikasi yang terakhir dibuka dari Menu Mulai (state/terakhir.json, paling baru dulu)."""
+
+    def __init__(self, path: Path | None):
+        self.path = path
+        self.items: list[apps.AppItem] = []
+        if path is not None and path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                self.items = [apps.AppItem(r["name"], r["launch"], r.get("icon", "")) for r in raw][:RECENT_MAX]
+            except (OSError, ValueError, KeyError, TypeError):
+                self.items = []
+
+    def add(self, item: apps.AppItem):
+        self.items = [item] + [i for i in self.items if i.key != item.key]
+        self.items = self.items[:RECENT_MAX]
+        if self.path is None:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps([{"name": i.name, "launch": i.launch, "icon": i.icon}
+                                       for i in self.items], ensure_ascii=False), encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError:
+            log.warning("riwayat Menu Mulai tidak bisa disimpan")
+
+
+class HighlightDelegate(QStyledItemDelegate):
+    """Baris hasil cari: ikon + nama, bagian yang cocok ditebalkan dengan warna aksen."""
+
+    def __init__(self, panel):
+        super().__init__(panel)
+        self.panel = panel
+
+    def sizeHint(self, option, index):
+        return QSize(option.rect.width(), 48)
+
+    def paint(self, p, option, index):
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(option.rect).adjusted(2, 2, -2, -2)
+        if option.state & QStyle.State_Selected:
+            p.setPen(Qt.NoPen)
+            p.setBrush(theme.accent_alpha(80))
+            p.drawRoundedRect(r, 10, 10)
+        elif option.state & QStyle.State_MouseOver:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 20))
+            p.drawRoundedRect(r, 10, 10)
+        icon = index.data(Qt.DecorationRole)
+        if isinstance(icon, QIcon):
+            icon.paint(p, QRect(int(r.x()) + 8, int(r.center().y()) - ICON_PX // 2, ICON_PX, ICON_PX))
+        name = index.data(Qt.DisplayRole) or ""
+        start, n = match_span(name, self.panel.search.text())
+        x = r.x() + 8 + ICON_PX + 12
+        f = QFont(option.font)
+        fb = QFont(f)
+        fb.setBold(True)
+        parts = [(name, f, FG_TEXT)] if start < 0 else [
+            (name[:start], f, FG_TEXT), (name[start:start + n], fb, theme.accent()), (name[start + n:], f, FG_TEXT)]
+        for text, font, color in parts:
+            if not text:
+                continue
+            p.setFont(font)
+            p.setPen(color)
+            fm = QFontMetrics(font)
+            p.drawText(QRectF(x, r.y(), r.right() - x, r.height()), Qt.AlignVCenter | Qt.AlignLeft, text)
+            x += fm.horizontalAdvance(text)
+        p.restore()
+
+
 class StartPanel(QWidget):
-    def __init__(self, catalog: AppCatalog, api=winapi, launcher=None, loader=None, custom=None):
+    def __init__(self, catalog: AppCatalog, api=winapi, launcher=None, loader=None, custom=None,
+                 pins=None, recent_path: Path | None = None):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                          | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -126,6 +224,8 @@ class StartPanel(QWidget):
         self.launcher = launcher or (lambda it: background.run(apps.launch, it, what=f"buka {it.name}"))
         self._icons: dict[str, QIcon] = {}
         self.custom = custom                 # ikon pilihan pengguna (CustomIcons)
+        self.pins = pins                     # pin taskbar (bagian "Disematkan")
+        self.recent = RecentApps(recent_path)
         self._letters: dict[str, QIcon] = {}
         self._rows: dict[str, QListWidgetItem] = {}
         self._pending: dict[str, list[apps.AppItem]] = {}   # sumber ikon -> item yang menunggu
@@ -153,6 +253,23 @@ class StartPanel(QWidget):
         self.count.setProperty("kind", "dim")
         self.count.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.list.setMinimumSize(1, 1)
+        self._hl = HighlightDelegate(self)
+        self._grid_delegate = self.list.itemDelegate()
+
+        # Beranda (kotak cari kosong): Disematkan, Terakhir dibuka, lompat ke huruf.
+        self.home = QWidget()
+        hb = QVBoxLayout(self.home)
+        hb.setContentsMargins(0, 0, 0, 0)
+        hb.setSpacing(4)
+        self.pinned_label, self.pinned_list = self._row_list("Disematkan")
+        self.recent_label, self.recent_list = self._row_list("Terakhir dibuka")
+        for w in (self.pinned_label, self.pinned_list, self.recent_label, self.recent_list):
+            hb.addWidget(w)
+        self.az_box = QWidget()
+        self.az = QHBoxLayout(self.az_box)
+        self.az.setContentsMargins(0, 4, 0, 0)
+        self.az.setSpacing(3)
+        hb.addWidget(self.az_box)
 
         bottom = QHBoxLayout()
         user = QLabel()
@@ -201,6 +318,7 @@ class StartPanel(QWidget):
         box.setContentsMargins(18, 18, 18, 14)
         box.setSpacing(10)
         box.addWidget(self.search)
+        box.addWidget(self.home)
         box.addWidget(self.count)
         box.addWidget(self.list, 1)
         box.addWidget(self.confirm_bar)
@@ -354,6 +472,11 @@ class StartPanel(QWidget):
             row = self._rows.get(item.key)
             if row is not None:
                 row.setIcon(icon)
+            for lst in (self.pinned_list, self.recent_list):
+                for i in range(lst.count()):
+                    w = lst.item(i)
+                    if w.data(Qt.UserRole).key == item.key:
+                        w.setIcon(icon)
 
     def _letter(self, item: apps.AppItem) -> QIcon:
         key = "huruf:" + item.name[:1].upper()
@@ -365,6 +488,16 @@ class StartPanel(QWidget):
         """Daftar langsung tampil; ikon yang belum ada dimuat bertahap (tidak membekukan panel
         saat pertama dibuka dengan ratusan aplikasi)."""
         results = apps.search(self.catalog.items, self.search.text(), limit=0 if not self.search.text() else 60)
+        searching = bool(self.search.text().strip())
+        if searching:                                    # hasil cari: baris, cocokan ditebalkan
+            self.list.setViewMode(QListView.ListMode)
+            self.list.setGridSize(QSize())
+            self.list.setItemDelegate(self._hl)
+        else:
+            self.list.setViewMode(QListView.IconMode)
+            self.list.setGridSize(QSize(104, 88))
+            self.list.setItemDelegate(self._grid_delegate)
+        self.home.setVisible(not searching)
         self.list.clear()
         self._rows = {}
         self._pending = {}
@@ -374,6 +507,10 @@ class StartPanel(QWidget):
             w.setToolTip(it.name)
             self.list.addItem(w)
             self._rows[it.key] = w
+        if not searching:                            # setelah daftar: ikon tertunda tetap dicatat
+            self._fill_row(self.pinned_label, self.pinned_list, self.pinned_items())
+            self._fill_row(self.recent_label, self.recent_list, self.recent.items)
+            self._fill_az()
         q = self.search.text().strip()
         # Sorotan hanya saat mencari (Enter membuka hasil teratas); daftar penuh tanpa sorotan.
         self.list.setCurrentRow(0 if q and self.list.count() else -1)
@@ -388,7 +525,78 @@ class StartPanel(QWidget):
             self.launcher(item)
         except OSError:
             log.exception("gagal membuka %s", item.name)
+        self.recent.add(item)
         self.dismiss()
+
+    # ------------------------------------------------------------ beranda
+    def _row_list(self, title: str):
+        label = QLabel(title.upper())
+        label.setProperty("kind", "bagian")
+        lst = QListWidget()
+        lst.setViewMode(QListView.IconMode)
+        lst.setIconSize(QSize(ICON_PX, ICON_PX))
+        lst.setGridSize(QSize(92, 80))
+        lst.setFlow(QListView.LeftToRight)
+        lst.setWrapping(False)
+        lst.setMovement(QListView.Static)
+        lst.setWordWrap(True)
+        lst.setFixedHeight(84)
+        lst.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        lst.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        lst.setFocusPolicy(Qt.NoFocus)
+        lst.itemClicked.connect(self.launch_item)
+        return label, lst
+
+    def pinned_items(self) -> list[apps.AppItem]:
+        """Pin taskbar sebagai item Menu Mulai: item katalog yang sama kalau ada (nama dan ikon
+        yang sama dengan daftar), selain itu dari pin-nya sendiri."""
+        if self.pins is None:
+            return []
+        by_key = {app_key(i.launch): i for i in self.catalog.items}
+        out = []
+        for pin in self.pins.pins[:ROW_MAX]:
+            it = by_key.get(pin.key)
+            if it is None:
+                target = pin.target or pin.path
+                name = pin.name or Path(target).stem
+                it = apps.AppItem(name, pin.path, target)
+            out.append(it)
+        return out
+
+    def _fill_row(self, label: QLabel, lst: QListWidget, items: list[apps.AppItem]):
+        lst.clear()
+        for it in items[:ROW_MAX]:
+            w = QListWidgetItem(self.icon_for(it), it.name)
+            w.setData(Qt.UserRole, it)
+            w.setToolTip(it.name)
+            lst.addItem(w)
+        label.setVisible(bool(items))
+        lst.setVisible(bool(items))
+
+    def _fill_az(self):
+        while self.az.count():
+            w = self.az.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        letters = sorted({initial(i.name) for i in self.catalog.items}, key=lambda c: (c == "#", c))
+        for ch in letters:
+            b = QPushButton(ch)
+            b.setObjectName("huruf")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, c=ch: self.jump_to(c))
+            self.az.addWidget(b)
+        self.az.addStretch(1)
+        self.az_box.setVisible(bool(letters))
+
+    def jump_to(self, letter: str):
+        """Gulir daftar ke aplikasi pertama berawalan huruf itu."""
+        for row in range(self.list.count()):
+            w = self.list.item(row)
+            if initial(w.text()) == letter:
+                self.list.scrollToItem(w, QListWidget.PositionAtTop)
+                self.list.setCurrentItem(w)
+                return
 
     def launch_selected(self):
         if not self.search.text().strip() and self.list.currentItem() is None:

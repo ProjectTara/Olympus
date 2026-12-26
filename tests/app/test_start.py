@@ -403,3 +403,48 @@ def test_keyboard_arrows_then_enter_launches(qapp_start, tmp_path):
     key(panel.list, Qt.Key_D, "d")                          # mengetik di daftar: ke kotak cari
     assert panel.search.text() == "d"
     panel.deleteLater()
+
+
+def test_start_home_pinned_recent_and_jump(qapp_start, tmp_path):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QListView
+    from olympus.shell.model import Pin
+    from olympus.shell.pins import PinStore
+    from olympus.shell.startmenu import AppCatalog, StartPanel, initial, match_span
+    d = tmp_path / "menu"
+    d.mkdir()
+    for n in ("Brave", "Chrome", "Discord", "Telegram", "7-Zip"):
+        (d / f"{n}.lnk").write_text("")
+    cat = AppCatalog(shortcut_dirs=[d], store_loader=lambda: [])
+    import time
+    for _ in range(50):
+        qapp_start.processEvents()
+        if len(cat.items) == 5:
+            break
+        time.sleep(0.02)
+    pins = PinStore(tmp_path / "pins.json").load(import_from=tmp_path / "x")
+    pins.pins = [Pin(str(d / "Telegram.lnk"), name="Telegram"), Pin("C:\\Apps\\notes.exe", name="Catatan")]
+    launched = []
+    recent_file = tmp_path / "state" / "terakhir.json"
+    panel = StartPanel(cat, api=None, launcher=launched.append, pins=pins, recent_path=recent_file)
+    panel.open_at(QPoint(100, 900), qapp_start.primaryScreen())
+    assert [panel.pinned_list.item(i).text() for i in range(panel.pinned_list.count())] == ["Telegram", "Catatan"]
+    assert panel.recent_list.isHidden()                  # belum ada riwayat
+    letters = [panel.az.itemAt(i).widget().text() for i in range(panel.az.count() - 1)]
+    assert letters == ["B", "C", "D", "T", "#"]
+    panel.jump_to("D")
+    assert panel.list.currentItem().text() == "Discord"
+    panel.launch_item(panel.list.currentItem())
+    assert [a.name for a in launched] == ["Discord"]
+    panel2 = StartPanel(cat, api=None, launcher=launched.append, pins=pins, recent_path=recent_file)
+    panel2.open_at(QPoint(100, 900), qapp_start.primaryScreen())
+    assert panel2.recent_list.count() == 1 and panel2.recent_list.item(0).text() == "Discord"
+    panel2.search.setText("leg")                         # cari: baris dengan sorotan cocokan
+    assert panel2.home.isHidden() and panel2.list.viewMode() == QListView.ListMode
+    panel2.grab()
+    panel2.search.clear()
+    assert panel2.list.viewMode() == QListView.IconMode and not panel2.home.isHidden()
+    assert match_span("Telegram", "leg") == (2, 3) and match_span("Telegram", "") == (-1, 0)
+    assert initial("7-Zip") == "#" and initial("brave") == "B"
+    panel.deleteLater()
+    panel2.deleteLater()

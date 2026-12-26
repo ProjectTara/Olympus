@@ -5,6 +5,12 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Ditambahkan (Menu Mulai)
+- Beranda Menu Mulai: baris **Disematkan** (pin taskbar) dan **Terakhir dibuka** (6 aplikasi
+  terakhir dari Menu Mulai, disimpan di `state/terakhir.json`), lalu tombol huruf A–Z untuk
+  melompat di daftar semua aplikasi.
+- Hasil pencarian tampil sebagai baris; bagian nama yang cocok ditebalkan dengan warna aksen.
+
 ### Ditambahkan (taskbar)
 - **Pusat Kontrol** Olympus: klik Wi-Fi / volume / baterai di pulau kanan. Slider volume
   (langsung, Core Audio), slider kecerahan (layar laptop), nama speaker (membuka pengaturan

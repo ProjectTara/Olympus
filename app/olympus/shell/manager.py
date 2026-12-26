@@ -316,7 +316,9 @@ class ShellManager(QObject):
         if self.start_panel is None:
             from .startmenu import AppCatalog, StartPanel
             self.catalog = AppCatalog()
-            self.start_panel = StartPanel(self.catalog, self.api, custom=self.custom)
+            self.start_panel = StartPanel(self.catalog, self.api, custom=self.custom, pins=self.pins,
+                                          recent_path=self.layout.state / "terakhir.json"
+                                          if self.layout else None)
             self.start_panel.set_glass(self.config["kaca_buram"])
         self.start_panel.toggle_at(anchor, screen)
 
