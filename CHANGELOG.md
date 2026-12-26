@@ -5,6 +5,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+## [1.1.4] - 2026-12-27
+
 ### Ditambahkan (notch)
 - Pilihan **Bentuk** di Pengaturan > Notch: Notch (menempel di tepi atas) atau Dynamic Island
   (mengambang 9 px di bawah tepi, membulat penuh). Fungsi keduanya sama; Mengalah, layar
