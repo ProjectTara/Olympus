@@ -20,6 +20,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
+import math
 import time
 
 from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
@@ -144,6 +145,9 @@ def resolve_lnk(path: str) -> str:
     return ""
 
 
+ATTENTION = "#ffa028"          # oranye "minta perhatian" (tetap, tidak ikut aksen)
+
+
 class IslandsWindow(QWidget):
     emergency = Signal()           # Ctrl+Alt+Shift+T
     explorer_restarted = Signal()  # pesan TaskbarCreated: Explorer dimulai ulang
@@ -205,6 +209,11 @@ class IslandsWindow(QWidget):
         self.appbar = None
         self.preview = None
         self._taskbar_created = winapi.register_window_message("TaskbarCreated") if winapi.IS_WINDOWS else -1
+        # Aplikasi minta perhatian (HSHELL_FLASH): ikonnya berdenyut sampai jendelanya dibuka.
+        self._shell_msg = 0
+        self.flashing: set[int] = set()
+        self._pulse = QTimer(self, interval=33)
+        self._pulse.timeout.connect(self._pulse_tick)
 
         self._poll = QTimer(self, interval=600)
         self._poll.timeout.connect(self.refresh)
@@ -234,6 +243,9 @@ class IslandsWindow(QWidget):
                                  on_fullscreen=self._on_fullscreen)
             if not self.autohide:
                 self.appbar.register()
+            self._shell_msg = winapi.register_shell_hook(hwnd)
+            if not self._shell_msg:
+                log.warning("pesan shell (jendela minta perhatian) tidak bisa didaftarkan")
             if self.hotkey and not self.api.register_hotkey(hwnd, HOTKEY_ID, winapi.MOD_CONTROL | winapi.MOD_ALT
                                             | winapi.MOD_SHIFT, winapi.KEY_T):
                 log.warning("pintasan darurat Ctrl+Alt+Shift+T gagal didaftarkan")
@@ -245,8 +257,11 @@ class IslandsWindow(QWidget):
 
     def shutdown(self):
         for t in (self._poll, self._status_timer, self._clock, self._hover_timer, self._ah_timer,
-                  self._preview_leave):
+                  self._preview_leave, self._pulse):
             t.stop()
+        if self._shell_msg:
+            winapi.unregister_shell_hook(int(self.winId()))
+            self._shell_msg = 0
         self._anim.stop()
         self._close_preview()
         if self.appbar is not None:
@@ -384,6 +399,12 @@ class IslandsWindow(QWidget):
             return
         self._sig = sig
         self.entries, self.fg = entries, fg
+        if self.flashing:
+            alive = {w.hwnd for w in windows}
+            gone = {h for h in self.flashing if h not in alive or h == fg}
+            if gone:
+                self.flashing -= gone
+                self._update_pulse()
         self._relayout()
 
     def refresh_status(self):
@@ -829,7 +850,40 @@ class IslandsWindow(QWidget):
                 return True, 0
             if msg.message == self._taskbar_created:
                 self.explorer_restarted.emit()
+            elif self._shell_msg and msg.message == self._shell_msg:
+                self.shell_event(int(msg.wParam), int(msg.lParam or 0))
         return False, 0
+
+    # ------------------------------------------------------------ minta perhatian
+    def shell_event(self, code: int, hwnd: int):
+        if code == winapi.HSHELL_FLASH and hwnd and hwnd != self.fg:
+            if hwnd not in self.flashing:
+                self.flashing.add(hwnd)
+                log.debug("jendela %s minta perhatian", hwnd)
+                self._update_pulse()
+        elif code in (winapi.HSHELL_WINDOWACTIVATED, winapi.HSHELL_RUDEAPPACTIVATED):
+            self.attended(hwnd)
+
+    def attended(self, hwnd: int):
+        if hwnd in self.flashing:
+            self.flashing.discard(hwnd)
+            self._update_pulse()
+
+    def wants_attention(self, entry: AppEntry) -> bool:
+        return any(w.hwnd in self.flashing for w in entry.windows)
+
+    def _update_pulse(self):
+        if self.flashing and theme.animations_enabled():
+            if not self._pulse.isActive():
+                self._pulse.start()
+        else:
+            self._pulse.stop()
+        self.update()
+
+    def _pulse_tick(self):
+        if not self.flashing:
+            self._pulse.stop()
+        self.update()
 
     # ------------------------------------------------------------ gambar
     def paintEvent(self, _e):
@@ -918,8 +972,17 @@ class IslandsWindow(QWidget):
         hov = self.tw.to("h:" + key, 1.0 if lifted or self.hover == ("app", i) else 0.0, HOVER_MS)
         cx = sx + slot.width() / 2
         active = any(w.hwnd == self.fg for w in entry.windows)
+        attention = self.wants_attention(entry)
         p.save()
         p.setOpacity(appear)
+        if attention:
+            # berdenyut oranye (1,1 detik per denyut); tanpa animasi: nyala tetap
+            ph = (0.5 - 0.5 * math.cos(time.monotonic() * 2 * math.pi / 1.1)) if self._pulse.isActive() else 0.7
+            glow = QColor(ATTENTION)
+            glow.setAlpha(round(40 + 70 * ph))
+            p.setPen(Qt.NoPen)
+            p.setBrush(glow)
+            p.drawRoundedRect(QRectF(sx, slot.y(), slot.width(), slot.height()).adjusted(3, 5, -3, -5), 10, 10)
         if active:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(255, 255, 255, 22))
@@ -941,10 +1004,10 @@ class IslandsWindow(QWidget):
             p.drawPixmap(rect, pm, QRectF(pm.rect()))
         if entry.windows:
             n = len(entry.windows)
-            want = 16 if active else (12 if n > 1 else 5)
+            want = 16 if active or attention else (12 if n > 1 else 5)
             w = self.tw.to("d:" + key, float(want), HOVER_MS)
             p.setPen(Qt.NoPen)
-            p.setBrush(theme.accent() if active else QColor("#9ea3c8"))
+            p.setBrush(QColor(ATTENTION) if attention else (theme.accent() if active else QColor("#9ea3c8")))
             p.drawRoundedRect(QRectF(cx - w / 2, slot.bottom() - 7, w, 4), 2, 2)
         p.restore()
 

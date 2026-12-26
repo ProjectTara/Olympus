@@ -75,6 +75,8 @@ if IS_WINDOWS:
     _RegisterHotKey = _fn(user32, "RegisterHotKey", wt.BOOL, wt.HWND, ctypes.c_int, wt.UINT, wt.UINT)
     _UnregisterHotKey = _fn(user32, "UnregisterHotKey", wt.BOOL, wt.HWND, ctypes.c_int)
     _RegisterWindowMessageW = _fn(user32, "RegisterWindowMessageW", wt.UINT, wt.LPCWSTR)
+    _RegisterShellHookWindow = _fn(user32, "RegisterShellHookWindow", wt.BOOL, wt.HWND)
+    _DeregisterShellHookWindow = _fn(user32, "DeregisterShellHookWindow", wt.BOOL, wt.HWND)
     _SetWindowPos = _fn(user32, "SetWindowPos", wt.BOOL, wt.HWND, wt.HWND, ctypes.c_int,
                         ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT)
     _OpenProcess = _fn(kernel32, "OpenProcess", wt.HANDLE, wt.DWORD, wt.BOOL, wt.DWORD)
@@ -116,6 +118,16 @@ if IS_WINDOWS:
 
     def register_window_message(name: str) -> int:
         return _RegisterWindowMessageW(name)
+
+    def register_shell_hook(hwnd: int) -> int:
+        """Terima pesan shell (jendela minta perhatian, jendela aktif). Hasil: nomor pesan
+        "SHELLHOOK" yang datang ke jendela itu, atau 0 kalau ditolak."""
+        if not _RegisterShellHookWindow(hwnd):
+            return 0
+        return _RegisterWindowMessageW("SHELLHOOK")
+
+    def unregister_shell_hook(hwnd: int):
+        _DeregisterShellHookWindow(hwnd)
 
 
 # ---------------------------------------------------------------- jendela
@@ -233,6 +245,9 @@ def activate(hwnd: int):
 def minimize(hwnd: int):
     if IS_WINDOWS:
         _ShowWindow(hwnd, SW_MINIMIZE)
+
+
+HSHELL_WINDOWACTIVATED, HSHELL_RUDEAPPACTIVATED, HSHELL_FLASH = 4, 0x8004, 0x8006
 
 
 def close_window(hwnd: int) -> bool:

@@ -893,3 +893,28 @@ def test_window_that_stays_open_is_explained(islands):
     n = len(msgs)
     w._check_closed([11], "Notepad")
     assert len(msgs) == n
+
+
+@pytest.mark.gui
+def test_attention_pulse_until_window_opened(islands, monkeypatch):
+    from olympus.shell import winapi as wa
+    from olympus.ui import theme
+    monkeypatch.setattr(theme.current(), "animations", True)
+    w, api, app = islands
+    w.refresh(force=True)
+    entry = next(e for e in w.entries if e.windows and all(x.hwnd != w.fg for x in e.windows))
+    hwnd = entry.windows[0].hwnd
+    w.shell_event(wa.HSHELL_FLASH, hwnd)
+    assert w.wants_attention(entry) and w._pulse.isActive()
+    w.grab()                                             # gambar denyut tanpa galat
+    w.shell_event(wa.HSHELL_FLASH, w.fg)                 # jendela aktif tidak perlu perhatian
+    assert w.fg not in w.flashing
+    w.shell_event(wa.HSHELL_WINDOWACTIVATED, hwnd)       # dibuka: berhenti
+    assert not w.flashing and not w._pulse.isActive()
+    w.shell_event(wa.HSHELL_FLASH, hwnd)
+    api.fg = hwnd                                        # jadi aktif lewat cara lain
+    w.refresh(force=True)
+    assert not w.flashing
+    w.shell_event(wa.HSHELL_FLASH, 999999)               # jendela tidak dikenal: dibuang saat refresh
+    w.refresh(force=True)
+    assert 999999 not in w.flashing

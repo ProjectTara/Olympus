@@ -5,6 +5,11 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Ditambahkan (taskbar)
+- Ikon berdenyut oranye saat aplikasinya minta perhatian (pesan masuk, unduhan selesai; pesan
+  shell HSHELL_FLASH), garis bawahnya ikut oranye. Berhenti saat jendelanya dibuka. Tanpa
+  animasi Windows: menyala tetap tanpa berdenyut.
+
 ### Diperbaiki (pratinjau jendela)
 - Jendela tidak bisa ditutup dari pratinjau: kini ada tombol × di pojok kanan atas pratinjau
   yang disorot (merah saat diarahkan). Klik tengah tetap menutup.
