@@ -30,7 +30,8 @@ from ..media.model import MediaState, format_time
 from ..ui import theme
 from . import avoid
 from .clock import CLOCK_ALWAYS, CLOCK_OFF, format_clock, format_date, ms_until_next_tick, show_clock
-from .geometry import COMPACT, expanded_buttons, hit_button, notch_shape
+from .geometry import (ART_PAD, ART_X, COMPACT, EQ_W, ISLAND_TOP, LYRIC_GAP, LYRIC_TEXT_MAX,
+                       expanded_buttons, hit_button, lyric_compact_width, notch_shape)
 from .paint import notch_path, paint_art, paint_button, paint_icon
 
 log = logging.getLogger("olympus.notch")
@@ -53,6 +54,8 @@ class NotchSettings:
     clock: str = CLOCK_ALWAYS        # "selalu", "tanpa_media", "mati"
     seconds: bool = False
     open_on: str = "arahkan"         # "arahkan" (hover) atau "klik"
+    shape: str = "notch"             # "notch" (menempel di tepi atas) atau "island"
+    lyrics: bool = True              # lirik lagu (dari LRCLIB, lewat NotchManager)
 
 
 def _font(size: float, bold: bool = False) -> QFont:
@@ -96,10 +99,24 @@ class NotchWindow(QWidget):
         self.activity = None        # Live Activity yang sedang tampil (live/detector.Activity)
         self.live = 0.0
         self.timer = None           # TimerModel bersama (dari NotchManager)
+        self.island = 1.0 if self.settings.shape == "island" else 0.0
+        self.lyrics = None          # media.lyrics.Lyrics lagu yang sedang diputar
+        self.lyric = 0.0            # 0..1 notch kecil memuat baris lirik
+        self.card_lyric = 0.0       # 0..1 kartu media diperbesar untuk lirik
+        self.lyric_w = 0.0          # lebar teks baris lirik (beranimasi saat baris berganti)
+        self._lyric_idx = -2
+        self._lyric_target = 0.0
+        self._card_target = 0.0
+        self._lyric_font = _font(10, bold=True)
 
         self._anim_expand = self._make_anim("expand")
         self._anim_yield = self._make_anim("yield_")
         self._anim_live = self._make_anim("live")
+        self._anim_island = self._make_anim("island")
+        self._anim_lyric = self._make_anim("lyric")
+        self._anim_card_lyric = self._make_anim("card_lyric")
+        self._anim_lyric_w = self._make_anim("lyric_w")
+        self._anim_lyric_w.setDuration(280)
         self.setAcceptDrops(True)
 
         self._intent = QTimer(self, interval=40)      # niat hover: kursor diam di notch
@@ -107,7 +124,7 @@ class NotchWindow(QWidget):
         self._close_timer = QTimer(self, singleShot=True, interval=HOVER_CLOSE_MS)
         self._close_timer.timeout.connect(lambda: self.set_expanded(False))
         self._tick = QTimer(self, interval=60)        # equalizer + progres
-        self._tick.timeout.connect(self.update)
+        self._tick.timeout.connect(self._on_tick)
         self._clock_timer = QTimer(self, singleShot=True)
         self._clock_timer.timeout.connect(self._on_clock)
         self._hot = QTimer(self, interval=100)        # zona panas saat Mengalah (diam 300 ms)
@@ -163,6 +180,9 @@ class NotchWindow(QWidget):
                 self.set_mode(avoid.NORMAL)
         if not self._can_expand():
             self.set_expanded(False)
+        if settings.shape != old.shape:
+            self._animate(self._anim_island, self.island, 1.0 if settings.shape == "island" else 0.0)
+        self._sync_lyric()
         self._on_clock()
         self._relayout()
 
@@ -181,6 +201,9 @@ class NotchWindow(QWidget):
     def _animate(self, anim: QVariantAnimation, current: float, target: float):
         anim.stop()
         if abs(current - target) < 1e-3:
+            return
+        if not theme.current().animations:          # animasi Windows mati: langsung di tujuan
+            anim.valueChanged.emit(target)
             return
         anim.setStartValue(current)
         anim.setEndValue(target)
@@ -227,7 +250,9 @@ class NotchWindow(QWidget):
 
     # ------------------------------------------------------------ geometri
     def shape(self):
-        return notch_shape(self.state is not None, self.expand, self.yield_, self.live)
+        return notch_shape(self.state is not None, self.expand, self.yield_, self.live,
+                           self.island, self.lyric, lyric_compact_width(self.lyric_w),
+                           self.card_lyric)
 
     # ------------------------------------------------------------ Live Activity
     def show_activity(self, activity):
@@ -249,8 +274,9 @@ class NotchWindow(QWidget):
         s = self.shape()
         geo = self.screen_.geometry()
         x = geo.x() + (geo.width() - s.width) // 2
-        if (self.width(), self.height(), self.x(), self.y()) != (s.width, s.height, x, geo.y()):
-            self.setGeometry(x, geo.y(), s.width, s.height)
+        y = geo.y() + s.top
+        if (self.width(), self.height(), self.x(), self.y()) != (s.width, s.height, x, y):
+            self.setGeometry(x, y, s.width, s.height)
         self.update()
 
     def normal_rect_physical(self):
@@ -260,7 +286,9 @@ class NotchWindow(QWidget):
         monitor kedua dengan skala DPI berbeda.
         """
         dpr = self.screen_.devicePixelRatio()
-        w, h = round(COMPACT[0] * dpr), round(COMPACT[1] * dpr)
+        lw = lyric_compact_width(self.lyric_w) if self._lyric_target > 0 else 0
+        w = round(max(COMPACT[0], lw) * dpr)
+        h = round((COMPACT[1] + ISLAND_TOP * self.island) * dpr)
         if avoid.monitor_rect is not None:
             return avoid.centered_top(avoid.monitor_rect(int(self.winId())), w, h)
         geo = self.screen_.geometry()
@@ -282,7 +310,53 @@ class NotchWindow(QWidget):
                 self.set_expanded(False)
         if had != (state is not None):
             self._relayout()
+        self._sync_lyric()
         self._update_timers()
+        self.update()
+
+    # ------------------------------------------------------------ lirik
+    def set_lyrics(self, lyrics):
+        """Lirik lagu yang sedang diputar (None = tidak ada / belum ketemu)."""
+        self.lyrics = lyrics
+        self._lyric_idx = -2
+        self._sync_lyric()
+
+    def _lyrics_on(self) -> bool:
+        # tanpa posisi lagu (banyak browser) baris tidak bisa dicocokkan: lirik tidak tampil
+        return (self.settings.lyrics and self.lyrics is not None and self.state is not None
+                and self.state.position is not None)
+
+    def current_line(self) -> tuple[int, str, float]:
+        """(indeks, teks, 0..1 yang sudah dinyanyikan) baris lirik sekarang."""
+        if not self._lyrics_on():
+            return -1, "", 0.0
+        return self.lyrics.line_at(self.state.position_at())
+
+    def _set_target(self, anim, attr: str, field: str, target: float):
+        if getattr(self, field) != target:
+            setattr(self, field, target)
+            self._animate(anim, getattr(self, attr), target)
+
+    def _sync_lyric(self):
+        i, text, _frac = self.current_line()
+        timer_on = self.timer is not None and self.timer.active
+        if i != self._lyric_idx:
+            self._lyric_idx = i
+            if text:
+                fm = QFontMetrics(self._lyric_font)
+                w = min(LYRIC_TEXT_MAX, fm.horizontalAdvance(text))
+                if self.lyric < 0.01 or not theme.current().animations:
+                    self._anim_lyric_w.stop()
+                    self.lyric_w = float(w)          # muncul: langsung selebar barisnya
+                else:
+                    self._animate(self._anim_lyric_w, self.lyric_w, float(w))
+        self._set_target(self._anim_lyric, "lyric", "_lyric_target",
+                         1.0 if text and not timer_on else 0.0)
+        self._set_target(self._anim_card_lyric, "card_lyric", "_card_target",
+                         1.0 if self._lyrics_on() else 0.0)
+
+    def _on_tick(self):
+        self._sync_lyric()
         self.update()
 
     def _on_clock(self):
@@ -418,7 +492,7 @@ class NotchWindow(QWidget):
         s = self.shape()
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        path = notch_path(float(s.width), float(s.height), s.radius)
+        path = notch_path(float(s.width), float(s.height), s.radius, s.top_radius)
         lip = self.yield_ * (1 - self.expand)
         body = QColor(0, 0, 0)
         if lip > 0:
@@ -463,6 +537,8 @@ class NotchWindow(QWidget):
 
     def _paint_compact(self, p: QPainter, s):
         has_media = self.state is not None
+        base_opacity = p.opacity()
+        p.setOpacity(base_opacity * (1 - self.lyric))     # jam memberi tempat untuk lirik
         if self.timer is not None and self.timer.active:
             p.setPen(theme.accent())
             p.setFont(_font(10, bold=True))
@@ -476,10 +552,22 @@ class NotchWindow(QWidget):
             p.setBrush(QColor("#2b2e3d"))
             p.setPen(Qt.NoPen)
             p.drawEllipse(QPointF(s.width - 18, s.height / 2), 3.5, 3.5)
+        p.setOpacity(base_opacity)
         if not has_media:
             return
-        size = s.height - 12
-        self._paint_art(p, QRectF(12, 6, size, size), 6)
+        size = s.height - 2 * ART_PAD
+        self._paint_art(p, QRectF(ART_X, ART_PAD, size, size), 6)
+        if self.lyric > 0.01:
+            p.setOpacity(base_opacity * self.lyric)
+            _i, text, frac = self.current_line()
+            x0 = ART_X + size + LYRIC_GAP
+            room = QRectF(x0, 0, max(1.0, s.width - x0 - LYRIC_GAP - EQ_W - 14), s.height)
+            p.save()
+            p.setClipRect(room, Qt.IntersectClip)    # saat melebar: teks tersingkap, tanpa "…"
+            self._paint_karaoke(p, QRectF(x0, 0, LYRIC_TEXT_MAX, s.height), text, frac,
+                                self._lyric_font, Qt.AlignLeft)
+            p.restore()
+            p.setOpacity(base_opacity)
         # equalizer: diam saat jeda
         bars, bw, gap = 4, 3, 3
         x0 = s.width - 14 - bars * bw - (bars - 1) * gap
@@ -491,6 +579,25 @@ class NotchWindow(QWidget):
             amp = 0.35 + 0.65 * abs(math.sin(t * 5.3 + i * 1.7)) if self.state.playing else 0.25
             bh = max(3.0, (s.height - 20) * amp)
             p.drawRoundedRect(QRectF(x0 + i * (bw + gap), base_y - bh, bw, bh), 1.5, 1.5)
+
+    def _paint_karaoke(self, p: QPainter, rect: QRectF, text: str, frac: float, f: QFont, align):
+        """Baris lirik: bagian yang sudah dinyanyikan putih, sisanya redup."""
+        if not text:
+            return
+        p.setFont(f)
+        fm = QFontMetrics(f)
+        shown = fm.elidedText(text, Qt.ElideRight, int(rect.width()))
+        tw = fm.horizontalAdvance(shown)
+        left = rect.x() if align & Qt.AlignLeft else rect.x() + (rect.width() - tw) / 2
+        flags = align | Qt.AlignVCenter
+        p.setPen(FG_DIM)
+        p.drawText(rect, flags, shown)
+        if frac > 0:
+            p.save()
+            p.setClipRect(QRectF(left - 1, rect.y(), tw * frac + 1, rect.height()), Qt.IntersectClip)
+            p.setPen(FG)
+            p.drawText(rect, flags, shown)
+            p.restore()
 
     def _paint_clock_card(self, p: QPainter, s):
         now = datetime.now()
@@ -527,7 +634,10 @@ class NotchWindow(QWidget):
                                        ("next", buttons.next)):
             self._paint_button(p, name, QRectF(bx, by, bw, bh))
 
-        bar = QRectF(text_x, 80, s.width - 18 - text_x, 4)
+        if self.card_lyric > 0.01:
+            self._paint_card_lyrics(p, s)
+        bar_y = s.height - 24
+        bar = QRectF(text_x, bar_y, s.width - 18 - text_x, 4)
         prog = st.progress_at()
         p.setFont(_font(8))
         if prog is not None:
@@ -537,18 +647,44 @@ class NotchWindow(QWidget):
             p.setBrush(FG)
             p.drawRoundedRect(QRectF(bar.x(), bar.y(), bar.width() * prog, bar.height()), 2, 2)
             p.setPen(FG_DIM)
-            p.drawText(QRectF(bar.x(), 86, 60, 14), Qt.AlignLeft | Qt.AlignVCenter,
+            p.drawText(QRectF(bar.x(), bar_y + 6, 60, 14), Qt.AlignLeft | Qt.AlignVCenter,
                        format_time(st.position_at()))
-            p.drawText(QRectF(bar.right() - 60, 86, 60, 14), Qt.AlignRight | Qt.AlignVCenter,
+            p.drawText(QRectF(bar.right() - 60, bar_y + 6, 60, 14), Qt.AlignRight | Qt.AlignVCenter,
                        format_time(st.duration))
         else:
             # tanpa timeline (banyak browser): tampilkan status + jam, bukan bar kosong
             p.setPen(FG_DIM)
             status = "Sedang diputar" if st.playing else "Dijeda"
-            p.drawText(QRectF(bar.x(), 76, bar.width(), 16), Qt.AlignLeft | Qt.AlignVCenter, status)
+            p.drawText(QRectF(bar.x(), bar_y - 4, bar.width(), 16), Qt.AlignLeft | Qt.AlignVCenter,
+                       status)
             if self.settings.clock != CLOCK_OFF:
-                p.drawText(QRectF(bar.x(), 76, bar.width(), 16), Qt.AlignRight | Qt.AlignVCenter,
+                p.drawText(QRectF(bar.x(), bar_y - 4, bar.width(), 16), Qt.AlignRight | Qt.AlignVCenter,
                            self._clock_text())
+
+    def _paint_card_lyrics(self, p: QPainter, s):
+        """Baris sebelumnya (redup), baris sekarang (karaoke), baris berikutnya (redup)."""
+        i, text, frac = self.current_line()
+        if self.lyrics is None:
+            return
+        base = p.opacity()
+        p.setOpacity(base * self.card_lyric)
+        x, w = 24.0, s.width - 48.0
+        prev_t, next_t = self.lyrics.text(i - 1), self.lyrics.text(i + 1)
+        if i < 0:                                   # belum mulai: tampilkan baris pertama
+            next_t = self.lyrics.text(0)
+        small = _font(9.5)
+        p.setFont(small)
+        fm = QFontMetrics(small)
+        p.setPen(FG_DIM)
+        p.drawText(QRectF(x, 88, w, 20), Qt.AlignLeft | Qt.AlignVCenter,
+                   fm.elidedText(prev_t, Qt.ElideRight, int(w)))
+        self._paint_karaoke(p, QRectF(x, 108, w, 26), text or "♪", frac if text else 0.0,
+                            _font(12.5, bold=True), Qt.AlignLeft)
+        p.setFont(small)
+        p.setPen(FG_DIM)
+        p.drawText(QRectF(x, 134, w, 20), Qt.AlignLeft | Qt.AlignVCenter,
+                   fm.elidedText(next_t, Qt.ElideRight, int(w)))
+        p.setOpacity(base)
 
     def _paint_button(self, p: QPainter, name: str, r: QRectF):
         playing = bool(self.state and self.state.playing)

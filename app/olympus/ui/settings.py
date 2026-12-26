@@ -150,6 +150,7 @@ SHORT = {   # label pendek untuk pilihan yang judulnya panjang di menu lama
     "jam_notch": [("selalu", "Selalu"), ("tanpa_media", "Tanpa media"), ("mati", "Mati")],
     "monitor_notch": [("utama", "Utama saja"), ("semua", "Semua")],
     "buka_kartu": [("arahkan", "Saat diarahkan"), ("klik", "Saat diklik")],
+    "bentuk_notch": [("notch", "Notch"), ("island", "Dynamic Island")],
     "monitor_taskbar": [("semua", "Semua"), ("utama", "Utama saja")],
 }
 HELP = {
@@ -285,12 +286,17 @@ class SettingsWindow(QWidget):
             return
         titles = {k: t for k, t, _o in CHOICE_MENUS}
         opts = {k: o for k, _t, o in CHOICE_MENUS}
+        self._choice(body, "bentuk_notch", "Bentuk", opts["bentuk_notch"],
+                     "Fungsi sama. Dynamic Island mengambang sedikit di bawah tepi layar.")
         self._choice(body, "perilaku_notch", "Saat jendela menutupi notch", opts["perilaku_notch"],
                      "Mengalah: jadi garis tipis, klik tembus ke jendela di bawahnya.")
         self._choice(body, "jam_notch", titles["jam_notch"], opts["jam_notch"])
         self._toggle(body, "jam_detik", "Jam notch pakai detik")
         self._choice(body, "monitor_notch", "Monitor", opts["monitor_notch"])
         self._choice(body, "buka_kartu", "Buka kartu", opts["buka_kartu"])
+        self._toggle(body, "lirik_lagu", "Lirik lagu",
+                     "Baris lirik tampil di notch saat lagu diputar. Judul dan artis dikirim ke "
+                     "lrclib.net; lirik tidak disimpan.")
         self._toggle(body, "live_activity", "Live Activity", "Charger, internet putus/kembali, VPN.")
         self._toggle(body, "riwayat_clip", "Riwayat clipboard", "Tab Clip menyimpan teks yang disalin.")
 

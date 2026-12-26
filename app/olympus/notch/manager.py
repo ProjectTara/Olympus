@@ -24,6 +24,7 @@ from PySide6.QtGui import QGuiApplication, QPixmap
 
 from ..live.detector import Activity, timer_done
 from ..media.backend import MediaBackend
+from ..media import lyrics
 from ..media.model import MediaState
 from ..tools.clip import ClipModel, is_secret_formats
 from ..tools.shelf import ShelfModel
@@ -63,6 +64,9 @@ class NotchManager(QObject):
         self._timer_tick.timeout.connect(self._on_timer_tick)
         self._monitor = None
         self._want_monitor = system_monitor
+        self.lyrics = None                  # lirik lagu yang sedang diputar (hanya di memori)
+        self._lyrics_key = None
+        self.fetch_lyrics = lyrics.fetch    # diganti di tes
 
         self._state_from_backend.connect(self._on_state)
         self._activity_from_thread.connect(self.push_activity)
@@ -76,7 +80,8 @@ class NotchManager(QObject):
     def settings(self) -> NotchSettings:
         c = self.config
         return NotchSettings(behavior=c["perilaku_notch"], clock=c["jam_notch"],
-                             seconds=c["jam_detik"], open_on=c["buka_kartu"])
+                             seconds=c["jam_detik"], open_on=c["buka_kartu"],
+                             shape=c["bentuk_notch"], lyrics=c["lirik_lagu"])
 
     def target_screens(self) -> list:
         app = QGuiApplication.instance()
@@ -90,6 +95,7 @@ class NotchManager(QObject):
         for w in self.windows.values():
             w.apply_settings(s)
             w.set_enabled(self.config["notch_aktif"])
+        self._want_lyrics(self.state)
         self.rebuild()
         self._sync_monitor()
 
@@ -144,6 +150,7 @@ class NotchManager(QObject):
                 w.context_menu.connect(self.menu_requested)
                 w.open_big.connect(lambda tab, w=w: self.open_big(w, tab))
                 w.set_state(self.state)
+                w.set_lyrics(self.lyrics)
                 w.start()
                 if self._current is not None:
                     w.show_activity(self._current)
@@ -203,6 +210,7 @@ class NotchManager(QObject):
         window.hide()
         if not tab:
             tab = "musik" if self.state is not None else big.current_tab
+        big.island = 1.0 if self.config["bentuk_notch"] == "island" else 0.0
         big.set_media(self.state, self.art)
         big.open_on(window.screen_, tab)
 
@@ -224,10 +232,45 @@ class NotchManager(QObject):
             self._art_bytes = state.art
             pm = QPixmap()
             self.art = pm if state.art and pm.loadFromData(state.art) else None
+        self._want_lyrics(state)
         for w in self.windows.values():
             w.set_state(state)
         if self.big is not None:
             self.big.set_media(state, self.art)
+
+    # ------------------------------------------------------------ lirik
+    def _want_lyrics(self, state: MediaState | None):
+        """Lagu berganti: lirik lama dibuang, lirik baru dicari di latar."""
+        key = state.track_key if (state is not None and self.config["lirik_lagu"]) else None
+        if key == self._lyrics_key:
+            return
+        self._lyrics_key = key
+        self._set_lyrics(None)
+        if key is None or not state.title or not state.artist:
+            return
+        from .. import VERSION, background
+        ua = f"Olympus/{VERSION} (https://github.com/ProjectTara/Olympus)"
+        fetch = self.fetch_lyrics
+
+        def quiet(*args):
+            try:
+                return fetch(*args)
+            except (OSError, ValueError) as e:      # offline, waktu habis, jawaban rusak
+                log.info("lirik tidak bisa diambil: %s", type(e).__name__)
+                return None
+        background.run(quiet, state.title, state.artist, state.album, state.duration, ua,
+                       done=lambda res, key=key: self._lyrics_done(key, res), what="lirik")
+
+    def _lyrics_done(self, key, res):
+        if key != self._lyrics_key:
+            return                              # lagu sudah berganti
+        log.info("lirik %s", f"ketemu ({len(res)} baris)" if res is not None else "tidak ketemu")
+        self._set_lyrics(res)
+
+    def _set_lyrics(self, res):
+        self.lyrics = res
+        for w in self.windows.values():
+            w.set_lyrics(res)
 
     def command(self, name: str):
         """Tombol media. Putar/jeda langsung diperbarui di layar (optimistis);

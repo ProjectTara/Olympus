@@ -8,6 +8,10 @@ from PySide6.QtWidgets import QMenu
 
 # (kunci pengaturan, judul submenu, [(nilai, label), ...])
 CHOICE_MENUS = [
+    ("bentuk_notch", "Bentuk", [
+        ("notch", "Notch (menempel di tepi atas)"),
+        ("island", "Dynamic Island (mengambang)"),
+    ]),
     ("jam_notch", "Jam di notch", [
         ("selalu", "Selalu tampil"),
         ("tanpa_media", "Hanya saat tidak ada media"),

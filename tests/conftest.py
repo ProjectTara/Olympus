@@ -16,6 +16,25 @@ from olympus_launcher.tagging import create_signed_tag
 # Animasi mati di tes: nilai langsung di tujuan, jendela langsung tampil/tersembunyi.
 os.environ.setdefault("OLYMPUS_ANIMASI", "0")
 
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_lyrics_network():
+    """Tes tidak boleh menghubungi lrclib.net; tes lirik memakai `opener` palsu."""
+    try:
+        from olympus.media import lyrics
+    except ImportError:
+        yield
+        return
+    real = lyrics._get
+
+    def offline(path, params, user_agent, opener=None):
+        return real(path, params, user_agent, opener) if opener is not None else None
+    lyrics._get = offline
+    yield
+    lyrics._get = real
+
+
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="butuh Git CLI")
 
 

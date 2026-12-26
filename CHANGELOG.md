@@ -5,6 +5,18 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Ditambahkan (notch)
+- Pilihan **Bentuk** di Pengaturan > Notch: Notch (menempel di tepi atas) atau Dynamic Island
+  (mengambang 9 px di bawah tepi, membulat penuh). Fungsi keduanya sama; Mengalah, layar
+  penuh, kartu, dan notch besar tetap berlaku.
+- **Lirik lagu** di dalam notch: sampul | baris lirik | equalizer. Lebar notch mengikuti
+  panjang baris dan beranimasi saat baris berganti; bagian yang sudah dinyanyikan menyala
+  putih (karaoke). Jam disembunyikan selama ada baris lirik dan kembali saat jeda/tanpa lirik.
+- Kartu lagu (diarahkan/diklik) memuat 3 baris: sebelumnya, sekarang (karaoke), berikutnya.
+- Lirik tersinkron dari lrclib.net: hanya judul, artis, album, dan durasi yang dikirim; lirik
+  tidak disimpan ke disk. Tidak ketemu atau offline: notch seperti biasa. Bisa dimatikan
+  (Pengaturan > Notch > Lirik lagu).
+
 ### Diubah (hemat RAM/CPU)
 - Taskbar membaca daftar jendela saat Windows memberi tahu (pesan shell: jendela dibuat,
   ditutup, aktif, judul berubah), bukan lagi tiap 600 ms. Pembacaan berkala tinggal cadangan

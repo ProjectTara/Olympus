@@ -16,15 +16,26 @@ def font(size: float, bold: bool = False) -> QFont:
     return f
 
 
-def notch_path(w: float, h: float, r: float) -> QPainterPath:
-    """Bentuk notch: sisi atas rata dengan tepi layar, sudut bawah membulat."""
+def notch_path(w: float, h: float, r: float, top_r: float = 0.0) -> QPainterPath:
+    """Bentuk notch: sisi atas rata dengan tepi layar, sudut bawah membulat.
+
+    top_r > 0: sudut atas ikut membulat (Dynamic Island)."""
     path = QPainterPath()
-    path.moveTo(0, 0)
-    path.lineTo(w, 0)
+    top_r = min(max(0.0, top_r), h / 2, w / 2)
+    if top_r > 0.01:
+        path.moveTo(top_r, 0)
+        path.lineTo(w - top_r, 0)
+        path.quadTo(w, 0, w, top_r)
+    else:
+        path.moveTo(0, 0)
+        path.lineTo(w, 0)
     path.lineTo(w, h - r)
     path.quadTo(w, h, w - r, h)
     path.lineTo(r, h)
     path.quadTo(0, h, 0, h - r)
+    if top_r > 0.01:
+        path.lineTo(0, top_r)
+        path.quadTo(0, 0, top_r, 0)
     path.closeSubpath()
     return path
 

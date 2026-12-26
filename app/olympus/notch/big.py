@@ -26,7 +26,7 @@ from ..tools.clip import ClipModel
 from ..tools.shelf import ShelfModel, is_network
 from ..tools.timer import COUNTDOWN, STOPWATCH, TimerModel
 from .clock import format_clock, format_date
-from .geometry import BIG, COMPACT
+from .geometry import BIG, COMPACT, ISLAND_TOP
 from .paint import FG, FG_DIM, font, notch_path, paint_art, paint_button
 
 log = logging.getLogger("olympus.notch.big")
@@ -566,6 +566,7 @@ class BigNotch(QWidget):
         self._anim.valueChanged.connect(self._apply_progress)
         self._anim.finished.connect(self._anim_done)
         self._closing = False
+        self.island = 0.0          # 1 = bentuk Dynamic Island (diatur NotchManager)
         self._leave = QTimer(self, singleShot=True, interval=CLOSE_AFTER_LEAVE_MS)
         self._leave.timeout.connect(self._maybe_close)
         self._clock_timer = QTimer(self, interval=1000)
@@ -612,7 +613,8 @@ class BigNotch(QWidget):
         w = round(COMPACT[0] + (BIG[0] - COMPACT[0]) * self.progress)
         h = round(COMPACT[1] + (BIG[1] - COMPACT[1]) * self.progress)
         geo = (self.screen_ or QGuiApplication.primaryScreen()).geometry()
-        self.setGeometry(geo.x() + (geo.width() - w) // 2, geo.y(), w, h)
+        top = round(ISLAND_TOP * self.island)
+        self.setGeometry(geo.x() + (geo.width() - w) // 2, geo.y() + top, w, h)
         self.content.setGeometry(0, 0, BIG[0], BIG[1])
         self.content.move((w - BIG[0]) // 2, 0)
         self.content.setVisible(self.progress > 0.6)
@@ -669,6 +671,6 @@ class BigNotch(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = 17 + (34 - 17) * self.progress
-        p.fillPath(notch_path(float(self.width()), float(self.height()), min(r, self.height() / 2)),
+        r = min(17 + (34 - 17) * self.progress, self.height() / 2)
+        p.fillPath(notch_path(float(self.width()), float(self.height()), r, r * self.island),
                    QColor(0, 0, 0))
