@@ -126,18 +126,29 @@ _usage_prev: tuple[float, float] | None = None   # (waktu, waktu CPU proses) pen
 
 
 def usage() -> str:
-    """RAM (working set) dan rata-rata CPU proses ini sejak pengukuran sebelumnya.
+    """RAM pribadi dan rata-rata CPU proses ini sejak pengukuran sebelumnya.
 
     CPU dalam persen dari seluruh inti, sama seperti kolom CPU di Task Manager."""
     global _usage_prev
     try:
         import psutil
         p = psutil.Process()
-        rss = p.memory_info().rss / (1024 * 1024)
+        # Seperti kolom Memori di Task Manager: working set PRIBADI (USS). rss ikut menghitung
+        # DLL bersama (Qt, Python) yang dipakai proses lain juga, jadi tampak jauh lebih besar.
+        try:
+            mem = p.memory_full_info().uss / (1024 * 1024)
+        except Exception:
+            mem = p.memory_info().rss / (1024 * 1024)
         t = p.cpu_times()
         cpu_s = t.user + t.system
         now = time.monotonic()
-        text = f"RAM {rss:.0f} MB"
+        text = f"RAM {mem:.0f} MB"
+        try:                                       # peluncur (boot.pyw) yang menunggu aplikasi
+            parent = p.parent()
+            if parent is not None and "python" in parent.name().lower():
+                text += f" (+ peluncur {parent.memory_full_info().uss / (1024 * 1024):.0f} MB)"
+        except Exception:
+            pass
         if _usage_prev is not None and now - _usage_prev[0] >= 1.0:
             pct = (cpu_s - _usage_prev[1]) / (now - _usage_prev[0]) / (os.cpu_count() or 1) * 100
             text += f", CPU rata-rata {pct:.1f}%"

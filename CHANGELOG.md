@@ -13,8 +13,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   dicek tiap 100 ms (sebelumnya 50 ms).
 - Timer halaman Musik dan Timer di notch besar hanya jalan saat halamannya tampil.
 - Simpanan ikon dibatasi 160 gambar (~6 MB); yang paling lama tidak dipakai dibuang.
-- "Salin info untuk laporan masalah" dan penanda 30 menit di `crash.log` mencatat RAM dan
-  rata-rata CPU Olympus.
+- "Salin info untuk laporan masalah" dan penanda 30 menit di `crash.log` mencatat RAM pribadi
+  (sama dengan kolom Memori di Task Manager; peluncur dihitung terpisah) dan rata-rata CPU.
 
 ### Ditambahkan (Menu Mulai)
 - Beranda Menu Mulai: baris **Disematkan** (pin taskbar) dan **Terakhir dibuka** (6 aplikasi
