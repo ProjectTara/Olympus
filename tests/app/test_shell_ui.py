@@ -851,3 +851,26 @@ def test_unpinned_app_cannot_be_dragged(islands):
     w.mousePressEvent(QMouseEvent(QEvent.MouseButtonPress, QPointF(c), QPointF(c), Qt.LeftButton,
                                   Qt.LeftButton, Qt.NoModifier))
     assert w._press is None
+
+
+@pytest.mark.gui
+def test_preview_close_button_closes_window(islands):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    w, api, app = islands
+    w.refresh(force=True)
+    i = next(k for k, e in enumerate(w.entries) if e.windows)
+    w._open_preview(i)
+    pv = w.preview
+    hwnd = pv.windows[0].hwnd
+    closed = []
+    api.close_window = lambda h: closed.append(h)
+    c = QPointF(pv.close_rect(0).center())
+    pv.mouseMoveEvent(QMouseEvent(QEvent.MouseMove, c, c, Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+    assert pv.hover == 0 and pv.hover_close
+    pv.grab()                                            # tombol × tergambar tanpa galat
+    pv.mouseReleaseEvent(QMouseEvent(QEvent.MouseButtonRelease, c, c, Qt.LeftButton, Qt.NoButton,
+                                     Qt.NoModifier))
+    assert closed == [hwnd]
+    app.processEvents()
+    assert w.preview is None

@@ -5,6 +5,10 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (pratinjau jendela)
+- Jendela tidak bisa ditutup dari pratinjau: kini ada tombol × di pojok kanan atas pratinjau
+  yang disorot (merah saat diarahkan). Klik tengah tetap menutup.
+
 ## [1.1.3] - 2026-12-25
 
 ### Diperbaiki (Menu Mulai)

@@ -1,12 +1,13 @@
 """Pratinjau jendela di atas ikon taskbar: thumbnail langsung dari DWM + judul.
 
-Klik pratinjau untuk pindah ke jendela itu, klik tengah untuk menutupnya.
+Klik pratinjau untuk pindah ke jendela itu. Tombol × (muncul saat kursor di atas pratinjau)
+atau klik tengah menutup jendelanya.
 Jendela ini sengaja tidak transparan (lihat thumbs.py).
 """
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QRegion
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QWidget
 
 from ..notch.paint import FG, FG_DIM, font
@@ -31,6 +32,7 @@ class PreviewPopup(QWidget):
         self.entry, self.api, self.screen_ = entry, api, screen
         self.windows = entry.windows[:MAX_ITEMS]
         self.hover = -1
+        self.hover_close = False             # kursor di tombol × pratinjau yang disorot
         self.thumbs: list[Thumbnail] = []
         w = PAD + len(self.windows) * (ITEM_W + PAD)
         h = PAD * 2 + THUMB_H + TITLE_H
@@ -51,6 +53,11 @@ class PreviewPopup(QWidget):
 
     def item_rect(self, i: int) -> QRect:
         return QRect(PAD + i * (ITEM_W + PAD), PAD, ITEM_W, THUMB_H + TITLE_H)
+
+    def close_rect(self, i: int) -> QRect:
+        """Tombol × di pojok kanan baris judul."""
+        r = self.item_rect(i)
+        return QRect(r.right() - TITLE_H + 2, r.y() + 2, TITLE_H - 4, TITLE_H - 4)
 
     def showEvent(self, e):
         if winapi.IS_WINDOWS and not self.thumbs:
@@ -74,9 +81,11 @@ class PreviewPopup(QWidget):
         return next((i for i in range(len(self.windows)) if self.item_rect(i).contains(pos)), -1)
 
     def mouseMoveEvent(self, e):
-        i = self._index(e.position().toPoint())
-        if i != self.hover:
-            self.hover = i
+        pos = e.position().toPoint()
+        i = self._index(pos)
+        on_close = i >= 0 and self.close_rect(i).contains(pos)
+        if i != self.hover or on_close != self.hover_close:
+            self.hover, self.hover_close = i, on_close
             self.update()
 
     def enterEvent(self, e):
@@ -89,12 +98,30 @@ class PreviewPopup(QWidget):
         i = self._index(e.position().toPoint())
         if i < 0:
             return
-        if e.button() == Qt.LeftButton:
+        if e.button() == Qt.LeftButton and self.close_rect(i).contains(e.position().toPoint()):
+            self.api.close_window(self.windows[i].hwnd)
+            self.close_popup()
+        elif e.button() == Qt.LeftButton:
             self.api.activate(self.windows[i].hwnd)
             self.close_popup()
         elif e.button() == Qt.MiddleButton:
             self.api.close_window(self.windows[i].hwnd)
             self.close_popup()
+
+    @staticmethod
+    def _paint_close(p: QPainter, c: QRect, hot: bool):
+        p.save()
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#c42b1c") if hot else QColor(255, 255, 255, 28))
+        p.drawRoundedRect(QRectF(c), 6, 6)
+        pen = QPen(QColor("#ffffff") if hot else FG, 1.6)
+        pen.setCapStyle(Qt.RoundCap)
+        p.setPen(pen)
+        m = c.width() * 0.32
+        cr = QRectF(c).adjusted(m, m, -m, -m)
+        p.drawLine(cr.topLeft(), cr.bottomRight())
+        p.drawLine(cr.topRight(), cr.bottomLeft())
+        p.restore()
 
     def paintEvent(self, _e):
         p = QPainter(self)
@@ -109,8 +136,11 @@ class PreviewPopup(QWidget):
             p.setPen(FG)
             p.setFont(font(9))
             fm = QFontMetrics(p.font())
-            p.drawText(QRectF(r.x() + 8, r.y(), r.width() - 16, TITLE_H), Qt.AlignLeft | Qt.AlignVCenter,
-                       fm.elidedText(w.title, Qt.ElideRight, r.width() - 16))
+            room = r.width() - 16 - (TITLE_H if i == self.hover else 0)
+            p.drawText(QRectF(r.x() + 8, r.y(), room, TITLE_H), Qt.AlignLeft | Qt.AlignVCenter,
+                       fm.elidedText(w.title, Qt.ElideRight, room))
+            if i == self.hover:
+                self._paint_close(p, self.close_rect(i), self.hover_close)
             if not self.thumbs:  # tanpa DWM (mis. tes): kotak abu-abu
                 p.setPen(Qt.NoPen)
                 p.setBrush(QColor(40, 44, 64))
