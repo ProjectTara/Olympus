@@ -52,6 +52,7 @@ class ShellManager(QObject):
         self.windows: dict[object, IslandsWindow] = {}
         self.catalog = None
         self.start_panel = None
+        self.control_panel = None
         self.winkey = None
         self._guard = QTimer(self, interval=1000)   # sembunyikan lagi kalau Explorer memunculkan
         self._guard.timeout.connect(self.taskbar.ensure_hidden)
@@ -125,9 +126,12 @@ class ShellManager(QObject):
             w.set_look(**look)
         if self.start_panel is not None:
             self.start_panel.set_glass(look["glass"])
+        if self.control_panel is not None:
+            self.control_panel.set_glass(look["glass"])
 
     def _hold_islands(self) -> bool:
-        return self.peeking or (self.start_panel is not None and self.start_panel.isVisible())
+        return self.peeking or (self.start_panel is not None and self.start_panel.isVisible()) \
+            or (self.control_panel is not None and self.control_panel.isVisible())
 
     def show_look_menu(self, pos):
         if self.look_menu is None:
@@ -164,6 +168,7 @@ class ShellManager(QObject):
         w.peek_requested.connect(lambda w=w: self.toggle_peek(w))
         w.set_peek_visual(self.peeking)
         w.start_requested.connect(self.toggle_start)
+        w.control_requested.connect(self.toggle_control)
         w.start()
         self.windows[screen] = w
         log.info("pulau taskbar dibuat di monitor %s", screen.name())
@@ -315,6 +320,16 @@ class ShellManager(QObject):
             self.start_panel.set_glass(self.config["kaca_buram"])
         self.start_panel.toggle_at(anchor, screen)
 
+    def toggle_control(self, anchor, screen, status):
+        for w in self.windows.values():
+            if w.screen_ is screen:
+                w.reveal()
+        if self.control_panel is None:
+            from .controlcenter import ControlCenter
+            self.control_panel = ControlCenter(self.api)
+            self.control_panel.set_glass(self.config["kaca_buram"])
+        self.control_panel.toggle_at(anchor, screen, status)
+
     def disable(self):
         # Taskbar asli dikembalikan PALING AWAL: saat Windows mati/keluar akun, proses bisa
         # dihentikan kapan saja, dan melepas hook tombol Win bisa menunggu sampai 2 detik.
@@ -325,6 +340,8 @@ class ShellManager(QObject):
             self.winkey.uninstall()
         if self.start_panel is not None:
             self.start_panel.hide()
+        if self.control_panel is not None:
+            self.control_panel.hide()
         for w in list(self.windows.values()):
             w.shutdown()
             w.deleteLater()

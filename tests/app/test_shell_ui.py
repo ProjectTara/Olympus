@@ -274,8 +274,11 @@ def test_islands_clicks(islands):
     caret, status, clock = w._status_rects()
     click(clock.center())
     assert api.calls[-1] == ("press", 0x5B, 0x4E)     # Win+N
+    controls = []
+    w.control_requested.connect(lambda anchor, screen, st: controls.append((screen, st)))
     click(status.center())
-    assert api.calls[-1] == ("press", 0x5B, 0x41)     # Win+A
+    assert controls and controls[-1][0] is w.screen_   # Wi-Fi/volume/baterai: Pusat Kontrol
+    assert "battery" in controls[-1][1]
     api.windows = [WinInfo(11, "Portal", CHROME)]
     w.refresh(force=True)
     click(w.layout_.slots[1].center())                 # satu jendela: aktifkan

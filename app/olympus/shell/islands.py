@@ -154,6 +154,7 @@ class IslandsWindow(QWidget):
     peek_requested = Signal()   # tombol ^ diklik; status dipegang ShellManager
     start_requested = Signal(QPoint, object)   # titik jangkar (global), layar
     settings_requested = Signal(QPoint)        # klik kanan pulau kanan: menu Taskbar Olympus
+    control_requested = Signal(QPoint, object, dict)   # klik Wi-Fi/volume/baterai: Pusat Kontrol
     icon_change_requested = Signal(str, str)   # kunci aplikasi, nama: Ganti ikon…
     icon_reset_requested = Signal(str)         # kunci aplikasi: Kembalikan ikon asli
     message = Signal(str)                      # pesan untuk pengguna (mis. pin gagal dibuka)
@@ -683,7 +684,7 @@ class IslandsWindow(QWidget):
             # Menu Mulai Olympus. Start Windows selalu memunculkan taskbar asli.
             self.start_requested.emit(self.start_anchor(), self.screen_)
         elif kind == "status":
-            self.api.press(winapi.VK_LWIN, winapi.KEY_A)
+            self.control_requested.emit(self.control_anchor(), self.screen_, dict(self.status))
         elif kind == "clock":
             self.api.press(winapi.VK_LWIN, winapi.KEY_N)
         elif kind == "caret":
@@ -710,6 +711,13 @@ class IslandsWindow(QWidget):
         caret, _status, _clock = self._status_rects()
         return self.mapToGlobal(caret.center())
 
+    def control_anchor(self) -> QPoint:
+        """Pojok kanan atas pulau kanan (global), untuk Pusat Kontrol."""
+        p = self.mapToGlobal(self.layout_.right.topRight())
+        if self.autohide:
+            p.setY(p.y() - round(self._hidden_k * (self.m.reserve - STRIP)))
+        return p
+
     def start_anchor(self) -> QPoint:
         """Titik jangkar Menu Mulai, dihitung dari posisi pulau saat TAMPIL (juga saat pulau
         sedang tersembunyi otomatis dan baru akan naik)."""
@@ -729,7 +737,7 @@ class IslandsWindow(QWidget):
 
     TOOLTIPS = {"start": "Mulai (klik kanan: Start Windows)", "search": "Cari aplikasi",
                 "caret": "Ikon tray aplikasi lain (taskbar Windows sementara, di monitor utama)",
-                "status": "Pengaturan cepat (Win+A) · gulir: volume",
+                "status": "Pusat Kontrol · gulir: volume",
                 "clock": "Notifikasi & kalender (Win+N)"}
 
     def wheelEvent(self, e):

@@ -6,6 +6,10 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 ## [Belum dirilis]
 
 ### Ditambahkan (taskbar)
+- **Pusat Kontrol** Olympus: klik Wi-Fi / volume / baterai di pulau kanan. Slider volume
+  (langsung, Core Audio), slider kecerahan (layar laptop), nama speaker (membuka pengaturan
+  suara), ubin Wi-Fi (nama jaringan), VPN, Bluetooth, Mode fokus (membuka halaman Pengaturan
+  Windows-nya), baterai, dan jalan ke Pusat Tindakan Windows. Ikut kaca buram dan warna aksen.
 - Ikon berdenyut oranye saat aplikasinya minta perhatian (pesan masuk, unduhan selesai; pesan
   shell HSHELL_FLASH), garis bawahnya ikut oranye. Berhenti saat jendelanya dibuka. Tanpa
   animasi Windows: menyala tetap tanpa berdenyut.
