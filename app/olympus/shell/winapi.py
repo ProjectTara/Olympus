@@ -276,6 +276,22 @@ def _token_elevated(handle) -> bool | None:
         _CloseHandle(tok)
 
 
+def window_exe(hwnd: int) -> str:
+    """Exe (dikelompokkan seperti di taskbar) pemilik jendela; "" kalau tidak terbaca."""
+    if not IS_WINDOWS or not hwnd:
+        return ""
+    pid = wt.DWORD()
+    _GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return _app_exe(pid.value) if pid.value else ""
+
+
+def root_owner(hwnd: int) -> int:
+    """Jendela pemilik teratas (GA_ROOTOWNER): jendela tersembunyi aplikasi Electron dll."""
+    if not IS_WINDOWS or not hwnd:
+        return hwnd
+    return int(_GetAncestor(hwnd, 3) or hwnd)
+
+
 def is_elevated(hwnd: int) -> bool | None:
     """True kalau jendela milik proses administrator (dan Olympus tidak), None kalau tidak
     bisa dibaca (token proses administrator biasanya tertutup bagi proses biasa)."""

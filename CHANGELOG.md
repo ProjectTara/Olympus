@@ -43,6 +43,12 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   shell HSHELL_FLASH), garis bawahnya ikut oranye. Berhenti saat jendelanya dibuka. Tanpa
   animasi Windows: menyala tetap tanpa berdenyut.
 
+### Diperbaiki (ikon minta perhatian)
+- Aplikasi yang berkedip lewat jendela tersembunyi (Electron: Claude, Discord, Teams) kini ikut
+  berdenyut: kedipan diarahkan ke jendela aplikasi yang sama di taskbar. Sebelumnya kedipan itu
+  dibuang. Membuka salah satu jendela aplikasi menghentikan denyutnya.
+- Log mencatat "minta perhatian: <aplikasi>" untuk memeriksa aplikasi yang tidak berdenyut.
+
 ### Diperbaiki (pratinjau jendela)
 - Jendela tidak bisa ditutup dari pratinjau: kini ada tombol × di pojok kanan atas pratinjau
   yang disorot (merah saat diarahkan). Klik tengah tetap menutup.

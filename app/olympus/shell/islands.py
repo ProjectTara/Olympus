@@ -878,17 +878,43 @@ class IslandsWindow(QWidget):
     def shell_event(self, code: int, hwnd: int):
         if code in SHELL_REFRESH_CODES and not self._soon.isActive():
             self._soon.start()                       # beberapa pesan beruntun: satu pembacaan
-        if code == winapi.HSHELL_FLASH and hwnd and hwnd != self.fg:
-            if hwnd not in self.flashing:
-                self.flashing.add(hwnd)
-                log.debug("jendela %s minta perhatian", hwnd)
+        if code == winapi.HSHELL_FLASH and hwnd:
+            target = self._attention_target(hwnd)
+            if target and target != self.fg and target not in self.flashing:
+                self.flashing.add(target)
                 self._update_pulse()
         elif code in (winapi.HSHELL_WINDOWACTIVATED, winapi.HSHELL_RUDEAPPACTIVATED):
             self.attended(hwnd)
 
+    def _attention_target(self, hwnd: int) -> int:
+        """Jendela di taskbar yang mewakili jendela yang berkedip.
+
+        Banyak aplikasi (Electron: Claude, Discord, Teams) berkedip lewat jendela pemilik yang
+        tersembunyi, bukan jendela yang tampil di taskbar. Dicari berurutan: jendela itu sendiri,
+        pemilik teratasnya, lalu jendela pertama dari aplikasi (exe) yang sama."""
+        shown = {w.hwnd: e for e in self.entries for w in e.windows}
+        if hwnd in shown:
+            target = hwnd
+        else:
+            owner = getattr(self.api, "root_owner", lambda h: h)(hwnd)
+            if owner in shown:
+                target = owner
+            else:
+                exe = (getattr(self.api, "window_exe", lambda h: "")(hwnd) or "").lower()
+                entry = next((e for e in self.entries if e.windows and exe
+                              and any((w.exe or "").lower() == exe for w in e.windows)), None)
+                target = entry.windows[0].hwnd if entry is not None else 0
+        name = shown[target].name if target in shown else "?"
+        log.info("minta perhatian: %s%s", name, "" if target == hwnd else
+                 (" (lewat jendela lain)" if target else " (tidak ada di taskbar)"))
+        return target
+
     def attended(self, hwnd: int):
-        if hwnd in self.flashing:
-            self.flashing.discard(hwnd)
+        """Jendela dibuka: kedipan semua jendela aplikasi itu selesai."""
+        entry = next((e for e in self.entries if any(w.hwnd == hwnd for w in e.windows)), None)
+        done = {w.hwnd for w in entry.windows} if entry is not None else {hwnd}
+        if self.flashing & done:
+            self.flashing -= done
             self._update_pulse()
 
     def wants_attention(self, entry: AppEntry) -> bool:

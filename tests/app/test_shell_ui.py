@@ -942,3 +942,27 @@ def test_shell_messages_refresh_soon(islands):
     assert calls == [1]
     w.shell_event(0x1234, 0)                             # pesan lain: tidak dibaca ulang
     assert not w._soon.isActive()
+
+
+@pytest.mark.gui
+def test_attention_from_hidden_owner_window(islands, monkeypatch):
+    """Aplikasi Electron berkedip lewat jendela tersembunyi: ikon aplikasinya tetap berdenyut."""
+    from olympus.shell import winapi as wa
+    w, api, app = islands
+    w.refresh(force=True)
+    entry = next(e for e in w.entries if e.windows and all(x.hwnd != w.fg for x in e.windows))
+    shown = entry.windows[0]
+    exe = shown.exe
+    api.window_exe = lambda h: exe if h == 4242 else ""
+    api.root_owner = lambda h: h
+    w.shell_event(wa.HSHELL_FLASH, 4242)                 # jendela tersembunyi aplikasi yang sama
+    assert w.wants_attention(entry) and shown.hwnd in w.flashing
+    w.refresh(force=True)
+    assert shown.hwnd in w.flashing                      # tidak dibuang saat daftar dibaca ulang
+    w.shell_event(wa.HSHELL_WINDOWACTIVATED, shown.hwnd)
+    assert not w.flashing
+    api.root_owner = lambda h: shown.hwnd if h == 777 else h
+    w.shell_event(wa.HSHELL_FLASH, 777)                  # lewat pemilik teratas
+    assert shown.hwnd in w.flashing
+    w.attended(shown.hwnd)
+    del api.window_exe, api.root_owner
