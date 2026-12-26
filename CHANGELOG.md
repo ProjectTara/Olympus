@@ -5,6 +5,17 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diubah (hemat RAM/CPU)
+- Taskbar membaca daftar jendela saat Windows memberi tahu (pesan shell: jendela dibuat,
+  ditutup, aktif, judul berubah), bukan lagi tiap 600 ms. Pembacaan berkala tinggal cadangan
+  tiap 1,5 detik (600 ms kalau pesan shell tidak tersedia).
+- Equalizer notch tidak digambar ulang saat notch Mengalah (garis tipis); zona panas Mengalah
+  dicek tiap 100 ms (sebelumnya 50 ms).
+- Timer halaman Musik dan Timer di notch besar hanya jalan saat halamannya tampil.
+- Simpanan ikon dibatasi 160 gambar (~6 MB); yang paling lama tidak dipakai dibuang.
+- "Salin info untuk laporan masalah" dan penanda 30 menit di `crash.log` mencatat RAM dan
+  rata-rata CPU Olympus.
+
 ### Ditambahkan (Menu Mulai)
 - Beranda Menu Mulai: baris **Disematkan** (pin taskbar) dan **Terakhir dibuka** (6 aplikasi
   terakhir dari Menu Mulai, disimpan di `state/terakhir.json`), lalu tombol huruf A–Z untuk

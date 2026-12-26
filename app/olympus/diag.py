@@ -100,7 +100,7 @@ class StallWatchdog:
                 reported_at = None
             if now - last_mark >= CRASH_MARK_EVERY_S:
                 last_mark = now
-                crash_note("masih berjalan")
+                crash_note(f"masih berjalan ({usage()})")
             if now - last_beat >= self.beat_every_s:
                 last_beat = now
                 self._write_beat()
@@ -120,6 +120,36 @@ class StallWatchdog:
 
 _crash_file = None
 CRASH_MARK_EVERY_S = 30 * 60   # penanda waktu di crash.log (faulthandler tidak menulis waktu)
+
+
+_usage_prev: tuple[float, float] | None = None   # (waktu, waktu CPU proses) pengukuran sebelumnya
+
+
+def usage() -> str:
+    """RAM (working set) dan rata-rata CPU proses ini sejak pengukuran sebelumnya.
+
+    CPU dalam persen dari seluruh inti, sama seperti kolom CPU di Task Manager."""
+    global _usage_prev
+    try:
+        import psutil
+        p = psutil.Process()
+        rss = p.memory_info().rss / (1024 * 1024)
+        t = p.cpu_times()
+        cpu_s = t.user + t.system
+        now = time.monotonic()
+        text = f"RAM {rss:.0f} MB"
+        if _usage_prev is not None and now - _usage_prev[0] >= 1.0:
+            pct = (cpu_s - _usage_prev[1]) / (now - _usage_prev[0]) / (os.cpu_count() or 1) * 100
+            text += f", CPU rata-rata {pct:.1f}%"
+        else:
+            alive = time.time() - p.create_time()
+            if alive >= 1.0:
+                pct = cpu_s / alive / (os.cpu_count() or 1) * 100
+                text += f", CPU rata-rata {pct:.1f}% sejak mulai"
+        _usage_prev = (now, cpu_s)
+        return text
+    except Exception:
+        return "RAM/CPU tidak terbaca"
 
 
 def crash_note(text: str):
@@ -195,6 +225,7 @@ def report(version: str, home: Path, config=None, screens=(), watchdog: StallWat
         except OSError:
             val = "-"
         lines.append(f"state/{name:<8}: {val}")
+    lines.append(f"Pemakaian     : {usage()}")
     if watchdog is not None:
         lines.append(f"Macet tercatat: {watchdog.stalls} kali (terlama {watchdog.longest:.1f} detik)")
     for k, v in (extra or {}).items():

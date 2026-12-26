@@ -88,9 +88,16 @@ class MusicPage(QWidget):
         self.state: MediaState | None = None
         self.art = None
         self._pressed = None
-        self._tick = QTimer(self, interval=500)
+        self._tick = QTimer(self, interval=500)       # progres lagu; hanya saat tampil
         self._tick.timeout.connect(self.update)
+
+    def showEvent(self, e):
         self._tick.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        self._tick.stop()
+        super().hideEvent(e)
 
     def set_state(self, state, art):
         self.state, self.art = state, art
@@ -321,10 +328,18 @@ class TimerPage(QWidget):
         box.addWidget(self.display, 1)
         box.addLayout(self.presets)
         box.addLayout(ctl)
-        self._tick = QTimer(self, interval=200)
+        self._tick = QTimer(self, interval=200)       # angka timer; hanya saat tampil
         self._tick.timeout.connect(self.refresh)
-        self._tick.start()
         self.refresh()
+
+    def showEvent(self, e):
+        self.refresh()
+        self._tick.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        self._tick.stop()
+        super().hideEvent(e)
 
     def _mode(self, mode):
         if mode != self.timer.mode:

@@ -19,6 +19,7 @@ from . import shellicon
 
 log = logging.getLogger("olympus.shell.icon")
 SIZE = 96
+CACHE_MAX = 160         # gambar 96 px (~36 KB) = paling banyak ~6 MB; yang lama dibuang lebih dulu
 
 
 class IconLoader(QObject):
@@ -27,7 +28,7 @@ class IconLoader(QObject):
     def __init__(self, load=None):
         super().__init__()
         self._load = load or (lambda src: shellicon.icon_image(store_icon_source(src), SIZE))
-        self._cache: dict[str, QImage | None] = {}
+        self._cache: dict[str, QImage | None] = {}      # urutan sisip = urutan pakai (LRU)
         self._queued: set[str] = set()
         self._lock = threading.Lock()
         self._q: queue.Queue = queue.Queue()
@@ -36,7 +37,11 @@ class IconLoader(QObject):
     def get(self, source: str):
         """QImage, None (gagal: pakai cadangan), atau ... (belum selesai)."""
         with self._lock:
-            return self._cache.get(source, ...)
+            if source in self._cache:
+                img = self._cache.pop(source)
+                self._cache[source] = img                 # baru dipakai: pindah ke belakang
+                return img
+            return ...
 
     def request(self, source: str):
         with self._lock:
@@ -66,6 +71,8 @@ class IconLoader(QObject):
             with self._lock:
                 self._cache[source] = img if img is not None and not img.isNull() else None
                 self._queued.discard(source)
+                while len(self._cache) > CACHE_MAX:       # buang yang paling lama tidak dipakai
+                    self._cache.pop(next(iter(self._cache)))
             self.ready.emit(source)       # antar-thread: diantrekan ke thread GUI
 
 

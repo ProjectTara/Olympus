@@ -75,3 +75,14 @@ def test_crash_log_gets_timestamps(tmp_path):
     text = (tmp_path / "crash.log").read_text(encoding="utf-8")
     assert re.search(r"=== mulai \d{4}-\d\d-\d\d \d\d:\d\d:\d\d", text)
     assert re.search(r"--- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d keluar dengan kode 0", text)
+
+
+
+def test_usage_reports_ram_and_cpu():
+    pytest.importorskip("psutil")
+    from olympus import diag
+    first = diag.usage()
+    assert first.startswith("RAM ") and "MB" in first
+    import time
+    time.sleep(1.05)
+    assert "CPU rata-rata" in diag.usage()

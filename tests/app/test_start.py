@@ -448,3 +448,22 @@ def test_start_home_pinned_recent_and_jump(qapp_start, tmp_path):
     assert initial("7-Zip") == "#" and initial("brave") == "B"
     panel.deleteLater()
     panel2.deleteLater()
+
+
+def test_icon_cache_is_bounded(monkeypatch):
+    pytest.importorskip("PySide6")
+    from olympus.shell import iconloader
+    monkeypatch.setattr(iconloader, "CACHE_MAX", 3)
+    loader = iconloader.IconLoader(load=lambda src: None)
+    for i in range(5):
+        loader._cache[f"a{i}"] = None
+    loader.get("a2")                                       # baru dipakai: tidak dibuang dulu
+    loader._q.put("b")
+    import threading
+    done = threading.Event()
+    loader.ready.connect(lambda s: done.set())
+    loader._queued.add("b")
+    t = threading.Thread(target=loader._run, daemon=True)
+    t.start()
+    done.wait(3)
+    assert len(loader._cache) == 3 and "a2" in loader._cache and "b" in loader._cache

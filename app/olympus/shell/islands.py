@@ -145,6 +145,11 @@ def resolve_lnk(path: str) -> str:
     return ""
 
 
+POLL_FALLBACK_MS = 1500   # cadangan (mis. jendela diminimalkan tanpa pesan shell)
+POLL_NO_HOOK_MS = 600
+# HSHELL_WINDOWCREATED, DESTROYED, ACTIVATED, GETMINRECT (minimal/pulih), REDRAW (judul),
+# WINDOWREPLACED, MONITORCHANGED, RUDEAPPACTIVATED, FLASH
+SHELL_REFRESH_CODES = {1, 2, 4, 5, 6, 13, 16, 0x8004, 0x8006}
 ATTENTION = "#ffa028"          # oranye "minta perhatian" (tetap, tidak ikut aksen)
 
 
@@ -216,8 +221,13 @@ class IslandsWindow(QWidget):
         self._pulse = QTimer(self, interval=33)
         self._pulse.timeout.connect(self._pulse_tick)
 
-        self._poll = QTimer(self, interval=600)
+        # Daftar jendela dibaca ulang saat Windows memberi tahu (pesan shell: jendela dibuat,
+        # ditutup, aktif, judul berubah). Pembacaan berkala hanya cadangan; lebih rapat kalau
+        # pesan shell tidak tersedia.
+        self._poll = QTimer(self, interval=POLL_FALLBACK_MS)
         self._poll.timeout.connect(self.refresh)
+        self._soon = QTimer(self, singleShot=True, interval=60)
+        self._soon.timeout.connect(self.refresh)
         self._status_timer = QTimer(self, interval=5000)
         self._status_timer.timeout.connect(self.refresh_status)
         self._clock = QTimer(self, interval=1000 if seconds else 15_000)
@@ -246,7 +256,9 @@ class IslandsWindow(QWidget):
                 self.appbar.register()
             self._shell_msg = winapi.register_shell_hook(hwnd)
             if not self._shell_msg:
-                log.warning("pesan shell (jendela minta perhatian) tidak bisa didaftarkan")
+                log.warning("pesan shell tidak bisa didaftarkan; daftar jendela dibaca tiap %d ms",
+                            POLL_NO_HOOK_MS)
+                self._poll.setInterval(POLL_NO_HOOK_MS)
             if self.hotkey and not self.api.register_hotkey(hwnd, HOTKEY_ID, winapi.MOD_CONTROL | winapi.MOD_ALT
                                             | winapi.MOD_SHIFT, winapi.KEY_T):
                 log.warning("pintasan darurat Ctrl+Alt+Shift+T gagal didaftarkan")
@@ -864,6 +876,8 @@ class IslandsWindow(QWidget):
 
     # ------------------------------------------------------------ minta perhatian
     def shell_event(self, code: int, hwnd: int):
+        if code in SHELL_REFRESH_CODES and not self._soon.isActive():
+            self._soon.start()                       # beberapa pesan beruntun: satu pembacaan
         if code == winapi.HSHELL_FLASH and hwnd and hwnd != self.fg:
             if hwnd not in self.flashing:
                 self.flashing.add(hwnd)

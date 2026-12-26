@@ -110,7 +110,7 @@ class NotchWindow(QWidget):
         self._tick.timeout.connect(self.update)
         self._clock_timer = QTimer(self, singleShot=True)
         self._clock_timer.timeout.connect(self._on_clock)
-        self._hot = QTimer(self, interval=50)         # zona panas saat Mengalah
+        self._hot = QTimer(self, interval=100)        # zona panas saat Mengalah (diam 300 ms)
         self._hot.timeout.connect(self._poll_hot_zone)
         self._debounce = QTimer(self, singleShot=True, interval=80)
         self._debounced = None
@@ -194,6 +194,7 @@ class NotchWindow(QWidget):
             on = False
         self._animate(self._anim_expand, self.expand, 1.0 if on else 0.0)
         self._update_timers()
+        self._update_timers()
 
     def _target_yield(self) -> float:
         hold = self.peek or self.activity is not None
@@ -234,6 +235,7 @@ class NotchWindow(QWidget):
         self._animate(self._anim_live, self.live, 1.0)
         self._animate(self._anim_yield, self.yield_, self._target_yield())
         self._apply_click_through()
+        self._update_timers()
         self.update()
 
     def clear_activity(self):
@@ -241,6 +243,7 @@ class NotchWindow(QWidget):
         self._animate(self._anim_live, self.live, 0.0)
         self._animate(self._anim_yield, self.yield_, self._target_yield())
         self._apply_click_through()
+        self._update_timers()
 
     def _relayout(self):
         s = self.shape()
@@ -291,7 +294,9 @@ class NotchWindow(QWidget):
         self._clock_timer.start(ms_until_next_tick(datetime.now(), self.settings.seconds))
 
     def _update_timers(self):
-        animating = self.state is not None and self.state.playing and self.isVisible()
+        # Mengalah = garis tipis: equalizer tidak terlihat, jadi tidak perlu digambar ulang.
+        animating = self.state is not None and self.state.playing and self.isVisible() \
+            and (self._target_yield() < 1.0 or self.expand > 0.0)
         if animating and not self._tick.isActive():
             self._tick.start()
         elif not animating and self._tick.isActive():
@@ -337,6 +342,7 @@ class NotchWindow(QWidget):
             self.set_expanded(False)
         self._animate(self._anim_yield, self.yield_, self._target_yield())
         self._apply_click_through()
+        self._update_timers()
 
     # ------------------------------------------------------------ mouse
     def enterEvent(self, e):

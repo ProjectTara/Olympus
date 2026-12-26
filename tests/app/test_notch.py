@@ -247,6 +247,24 @@ def test_yield_mode_and_click_through(notch):
 
 
 @pytest.mark.gui
+def test_equalizer_timer_idle_when_yielded(notch):
+    """Mengalah = garis tipis: equalizer tidak terlihat, timer animasinya berhenti."""
+    win, _, app = notch
+    win.set_state(_state())
+    assert win._tick.isActive()
+    win.set_mode(avoid.YIELD)
+    assert not win._tick.isActive() and win._hot.isActive()
+    win._set_peek(True)                       # muncul sementara: equalizer jalan lagi
+    assert win._tick.isActive()
+    win._set_peek(False)
+    assert not win._tick.isActive()
+    win.set_mode(avoid.NORMAL)
+    assert win._tick.isActive() and not win._hot.isActive()
+    win.set_state(_state(playing=False))
+    assert not win._tick.isActive()
+
+
+@pytest.mark.gui
 def test_always_on_top_behavior_ignores_yield(notch):
     from olympus.notch.window import NotchSettings
     win, _, app = notch

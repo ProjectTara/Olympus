@@ -921,3 +921,24 @@ def test_attention_pulse_until_window_opened(islands, monkeypatch):
     w.shell_event(wa.HSHELL_FLASH, 999999)               # jendela tidak dikenal: dibuang saat refresh
     w.refresh(force=True)
     assert 999999 not in w.flashing
+
+
+@pytest.mark.gui
+def test_shell_messages_refresh_soon(islands):
+    """Jendela dibuat/ditutup: daftar dibaca ulang lewat pesan shell, beruntun cukup sekali."""
+    from olympus.shell import islands as isl
+    w, api, app = islands
+    assert w._poll.interval() >= isl.POLL_FALLBACK_MS or w._poll.interval() == isl.POLL_NO_HOOK_MS
+    w._soon.stop()
+    calls = []
+    orig = w.refresh
+    w._soon.timeout.disconnect()
+    w._soon.timeout.connect(lambda: calls.append(1) or orig())
+    for code in (1, 2, 6):
+        w.shell_event(code, 0)
+    assert w._soon.isActive()
+    w._soon.timeout.emit()
+    w._soon.stop()
+    assert calls == [1]
+    w.shell_event(0x1234, 0)                             # pesan lain: tidak dibaca ulang
+    assert not w._soon.isActive()
