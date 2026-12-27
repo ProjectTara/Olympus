@@ -15,7 +15,8 @@ from pathlib import Path
 from PySide6.QtCore import (QEasingCurve, QFileInfo, QMimeData, QObject, QRectF, QSize, Qt, QTimer,
                             QUrl, QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QCursor, QFontMetrics, QGuiApplication, QPainter
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QFileIconProvider, QGridLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QFileIconProvider,
+                               QGraphicsOpacityEffect, QGridLayout,
                                QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
                                QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -27,6 +28,8 @@ from ..tools.shelf import ShelfModel, is_network
 from ..tools.timer import COUNTDOWN, STOPWATCH, TimerModel
 from .clock import format_clock, format_date
 from .geometry import BIG, COMPACT, ISLAND_TOP
+
+CONTENT_FROM = 0.9      # isi notch besar mulai tampil saat jendela sudah 90% terbuka
 from .paint import FG, FG_DIM, font, notch_path, paint_art, paint_button
 
 log = logging.getLogger("olympus.notch.big")
@@ -554,6 +557,11 @@ class BigNotch(QWidget):
         tabs.addWidget(_button("✕", "close", self.close_big))
 
         self.content = QWidget(self)
+        # Isi memudar masuk di akhir animasi buka (dan keluar di awal animasi tutup). Sebelumnya
+        # isi tampil penuh sejak 60%: jendela masih lebih kecil, jadi isinya terpotong.
+        self._fade = QGraphicsOpacityEffect(self.content)
+        self._fade.setEnabled(False)
+        self.content.setGraphicsEffect(self._fade)
         box = QVBoxLayout(self.content)
         box.setContentsMargins(24, 14, 24, 18)
         box.setSpacing(12)
@@ -617,7 +625,10 @@ class BigNotch(QWidget):
         self.setGeometry(geo.x() + (geo.width() - w) // 2, geo.y() + top, w, h)
         self.content.setGeometry(0, 0, BIG[0], BIG[1])
         self.content.move((w - BIG[0]) // 2, 0)
-        self.content.setVisible(self.progress > 0.6)
+        alpha = min(1.0, max(0.0, (self.progress - CONTENT_FROM) / (1 - CONTENT_FROM)))
+        self.content.setVisible(alpha > 0.0)
+        self._fade.setEnabled(alpha < 1.0)            # penuh: tanpa efek (digambar langsung)
+        self._fade.setOpacity(alpha)
         self.update()
 
     def _maybe_close(self):

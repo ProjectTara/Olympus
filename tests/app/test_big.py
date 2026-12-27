@@ -59,6 +59,13 @@ def test_open_and_close_big_notch(mgr):
     assert m.big.isVisible() and not w.isVisible()
     assert (m.big.width(), m.big.height()) == BIG
     assert m.big.current_tab == "rak"
+    big = m.big
+    assert big.content.isVisible() and not big._fade.isEnabled()   # terbuka: tanpa efek pudar
+    big._apply_progress(0.7)                       # jendela masih kecil: isi belum tampil
+    assert not big.content.isVisible()
+    big._apply_progress(0.95)                      # hampir penuh: isi memudar masuk
+    assert big.content.isVisible() and big._fade.isEnabled() and 0 < big._fade.opacity() < 1
+    big._apply_progress(1.0)
     m.big.close_big()
     _finish(m.big._anim, app)
     assert not m.big.isVisible() and w.isVisible()

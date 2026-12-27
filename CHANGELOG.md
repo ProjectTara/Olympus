@@ -5,6 +5,11 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (notch besar)
+- Animasi buka/tutup notch besar: isinya memudar masuk di 10% terakhir animasi buka dan keluar
+  di awal animasi tutup. Sebelumnya isi tampil penuh sejak jendela 60% terbuka, jadi terlihat
+  terpotong dan bergeser.
+
 ### Diperbaiki (hasil pemeriksaan menyeluruh setelah v1.1.4)
 - Program Windows (PowerShell, netsh, explorer) dijalankan dengan path lengkap dari folder
   Windows, bukan nama saja, supaya exe palsu di folder kerja atau folder aplikasi tidak ikut
