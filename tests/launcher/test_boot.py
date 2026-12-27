@@ -270,3 +270,32 @@ def test_stale_quit_request_is_cleared_on_start(home):
     home.set_ptr("quit-request", "installer")
     assert home.boot() == 0
     assert home.ptr("quit-request") is None
+
+
+def _clock(monkeypatch, step):
+    """time.monotonic palsu di boot: tiap panggilan maju `step` detik."""
+    t = [0.0]
+
+    def fake():
+        t[0] += step
+        return t[0]
+    monkeypatch.setattr(boot.time, "monotonic", fake)
+
+
+def test_many_update_restarts_after_long_runs_keep_going(home, monkeypatch):
+    # 8 kali update dalam satu sesi Windows, tiap versi dipakai lama dulu: tidak berhenti
+    home.install("v1.0.0")
+    home.set_ptr("current", "v1.0.0")
+    home.control({"v1.0.0": [75] * 8})
+    _clock(monkeypatch, boot.LONG_RUN_S)
+    assert home.boot() == 0
+    assert len(home.runs()) == 9
+
+
+def test_quick_restart_loop_still_stops(home, monkeypatch):
+    home.install("v1.0.0")
+    home.set_ptr("current", "v1.0.0")
+    home.control({"v1.0.0": [75] * 20})
+    _clock(monkeypatch, 1.0)
+    assert home.boot() == 1
+    assert len(home.runs()) == boot.MAX_LOOPS

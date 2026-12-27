@@ -5,6 +5,13 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (boot.pyw, hanya instalasi baru)
+- Restart karena update tidak lagi dihitung "restart beruntun": boot hanya berhenti kalau
+  Olympus berhenti/restart 6 kali berturut-turut dalam waktu singkat (masing-masing < 2 menit).
+  Sebelumnya 6 update dalam satu sesi Windows membuat Olympus berhenti dan harus dibuka manual.
+  `boot.pyw` tidak diperbarui lewat update: berlaku setelah dipasang ulang lewat Setup atau
+  `pasang.ps1` (pengaturan dan pin tetap).
+
 ### Diperbaiki (notch besar)
 - Animasi buka/tutup notch besar: isinya memudar masuk di 10% terakhir animasi buka dan keluar
   di awal animasi tutup. Sebelumnya isi tampil penuh sejak jendela 60% terbuka, jadi terlihat

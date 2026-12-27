@@ -24,7 +24,7 @@ import tempfile
 import time
 from pathlib import Path
 
-BOOT_VERSION = 1
+BOOT_VERSION = 2
 EXIT_RESTART = 75
 _MUTEX = []
 _HANDLES = []
@@ -56,7 +56,10 @@ MAX_ATTEMPTS = 2   # gagal sebanyak ini sebelum sehat = rollback
 SESSION_END_CODES = (0x40010004,)
 SESSION_END_MARK = "session-end"   # ditulis aplikasi saat WM_ENDSESSION
 SESSION_END_FRESH_S = 300
-MAX_LOOPS = 6      # batas restart beruntun dalam satu sesi boot
+MAX_LOOPS = 6      # batas putaran CEPAT beruntun (crash/restart terus-menerus)
+# Putaran yang berjalan selama ini (mis. restart untuk update setelah dipakai) tidak dihitung
+# beruntun: sebelumnya 6 update dalam satu sesi Windows membuat boot berhenti. BOOT_VERSION 2.
+LONG_RUN_S = 120
 # Rilis vX.Y.Z atau build pratinjau vX.Y.Z-pratinjau.N (sama dengan versioning.parse_installed).
 _TAG_RE = re.compile(r"^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})"
                      r"(?:-pratinjau\.([1-9][0-9]{0,8}))?$")
@@ -299,7 +302,9 @@ class Boot:
             except FileNotFoundError:
                 pass
         self.restore_taskbar()
-        for _ in range(MAX_LOOPS):
+        quick = 0
+        while quick < MAX_LOOPS:
+            quick += 1
             self.apply_pending()
             cur = self.current()
             if not cur:
@@ -308,7 +313,10 @@ class Boot:
             h = self.health()
             if h.get("version") != cur:
                 self.set_health(cur)
+            started = time.monotonic()
             rc = self.run_version(cur)
+            if time.monotonic() - started >= LONG_RUN_S:
+                quick = 0                      # berjalan lama: bukan putaran beruntun
             if rc == 0:
                 return 0
             if self.quit_requested():
