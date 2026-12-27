@@ -6,8 +6,10 @@ Di luar Windows atau kalau tidak ada perangkat suara, hasilnya None / False.
 """
 from __future__ import annotations
 
+import functools
 import logging
 import sys
+import threading
 import uuid
 from dataclasses import dataclass
 
@@ -31,8 +33,12 @@ def clamp(level: float) -> float:
     return max(0.0, min(1.0, float(level)))
 
 
+_thread = threading.local()
+
+
+@functools.cache
 def _com():
-    """Pembungkus COM kecil; None di luar Windows."""
+    """Pembungkus COM kecil (dibuat sekali); None di luar Windows."""
     if sys.platform != "win32":
         return None
     import ctypes
@@ -55,7 +61,6 @@ def _com():
 
     HR, PV = ctypes.c_long, ctypes.c_void_p
     ole32 = ctypes.windll.ole32
-    ole32.CoInitializeEx(None, 0x2)
     create = ctypes.WINFUNCTYPE(HR, ctypes.POINTER(GUID), PV, wt.DWORD, ctypes.POINTER(GUID),
                                 ctypes.POINTER(PV))(("CoCreateInstance", ole32))
     clear = ctypes.WINFUNCTYPE(HR, ctypes.POINTER(PROPVARIANT))(("PropVariantClear", ole32))
@@ -72,6 +77,9 @@ def _com():
         """Satu kali buka perangkat bawaan: endpoint volume + nama."""
 
         def __enter__(self):
+            if not getattr(_thread, "com", False):    # sekali per thread (GUI: sudah STA)
+                ole32.CoInitializeEx(None, 0x2)
+                _thread.com = True
             self.enum = self.dev = self.vol = None
             e = PV()
             if create(ctypes.byref(guid(CLSID_MMDeviceEnumerator)), None, CLSCTX_ALL,

@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from olympus.media.lyrics import Lyrics, fetch, parse_lrc
+from olympus.media.lyrics import fetch, parse_lrc
 
 LRC = """[ar:Contoh]
 [00:01.00]Lampu kota mulai menyala
@@ -173,3 +173,47 @@ def test_manager_fetches_once_per_track_and_drops_stale(qapp_lyrics, tmp_path):
         assert len(asked) == 2                     # lirik mati: tidak ada permintaan
     finally:
         m.shutdown()
+
+
+
+def test_response_size_is_capped(monkeypatch):
+    import io
+    import urllib.request
+    from olympus.media import lyrics
+
+    class Big(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    sent = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout, context: sent.append(
+        req.full_url) or Big(b"[" + b" " * (lyrics.MAX_BYTES + 10) + b"]"))
+    real_get = lyrics._get.__closure__[0].cell_contents     # fixture sesi menutup aslinya
+    with pytest.raises(ValueError):
+        real_get("search", {"track_name": "a", "artist_name": "b"}, "Olympus/tes")
+    assert sent and sent[0].startswith("https://lrclib.net/api/search?")
+
+
+@pytest.mark.gui
+def test_manager_one_fetch_at_a_time(qapp_lyrics, tmp_path):
+    """Lagu dilewati cepat: satu pencarian berjalan, hanya lagu terakhir yang menyusul."""
+    from olympus.config import Config
+    from olympus.media.backend import FakeBackend
+    from olympus.notch.manager import NotchManager
+    from olympus_launcher.state import Layout
+    config = Config(tmp_path / "settings.json").load()
+    fake = FakeBackend()
+    m = NotchManager(fake, config, Layout(tmp_path).ensure(), system_monitor=False)
+    started = []
+    m._fetch_lyrics = lambda key, state: (started.append(state.title),
+                                          setattr(m, "_lyrics_busy", True))
+    m._on_state(_playing(title="A"))
+    for t in ("B", "C", "D"):
+        m._on_state(_playing(title=t))
+    assert started == ["A"] and m._lyrics_next.title == "D"
+    m._lyrics_done(("A", "Artis", ""), parse_lrc(LRC))      # A selesai: lagu A sudah lewat
+    assert started == ["A", "D"] and m.lyrics is None
+    m._lyrics_busy = False
+    m.shutdown()

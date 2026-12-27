@@ -17,6 +17,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import syspaths
+
 log = logging.getLogger("olympus.shell.apps")
 
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
@@ -133,7 +135,7 @@ def store_apps(timeout: float = 15, shell_list=None) -> list[AppItem]:
 def _store_apps_powershell(timeout: float) -> list[AppItem]:
     try:
         r = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+            [syspaths.powershell(), "-NoProfile", "-NonInteractive", "-Command",
              "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress"],
             capture_output=True, text=True, timeout=timeout, creationflags=_NO_WINDOW,
             encoding="utf-8", errors="replace")
@@ -172,6 +174,6 @@ def launch(item: AppItem):
     if sys.platform != "win32":
         return
     if item.launch.startswith("shell:"):      # aplikasi Store, Alat Windows, folder shell
-        subprocess.Popen(["explorer.exe", item.launch], creationflags=_NO_WINDOW)
+        subprocess.Popen([syspaths.explorer(), item.launch], creationflags=_NO_WINDOW)
     else:
         os.startfile(item.launch)  # noqa: S606 (pintasan dari Start Menu pengguna)

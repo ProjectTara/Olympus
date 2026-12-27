@@ -446,6 +446,17 @@ def test_start_home_pinned_recent_and_jump(qapp_start, tmp_path):
     assert panel2.list.viewMode() == QListView.IconMode and not panel2.home.isHidden()
     assert match_span("Telegram", "leg") == (2, 3) and match_span("Telegram", "") == (-1, 0)
     assert initial("7-Zip") == "#" and initial("brave") == "B"
+    # aplikasi dihapus: hilang dari Terakhir dibuka; gagal dibuka: tidak dicatat
+    from olympus.shell.apps import AppItem
+    panel2.recent.add(AppItem("Sudah dihapus", str(d / "Hilang.lnk")))
+    assert [i.name for i in panel2.recent_items()] == ["Discord"]
+
+    def broken(_item):
+        raise OSError("tidak bisa dibuka")
+    panel2.launcher = broken
+    panel2.search.setText("brave")
+    panel2.launch_item(panel2.list.item(0))
+    assert "Brave" not in [i.name for i in panel2.recent.items]
     panel.deleteLater()
     panel2.deleteLater()
 

@@ -5,6 +5,23 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (hasil pemeriksaan menyeluruh setelah v1.1.4)
+- Program Windows (PowerShell, netsh, explorer) dijalankan dengan path lengkap dari folder
+  Windows, bukan nama saja, supaya exe palsu di folder kerja atau folder aplikasi tidak ikut
+  terjalankan.
+- Nama Wi-Fi dengan huruf non-ASCII (mis. "Café") terbaca benar: keluaran netsh memakai code
+  page konsol.
+- Ikon tidak masuk kelompok aplikasi yang salah setelah lama menyala: catatan exe per nomor
+  proses dibuang saat proses tidak punya jendela lagi (Windows memakai ulang nomor proses).
+- Pencarian lirik satu per satu: melewati banyak lagu dengan cepat (atau jaringan kantor yang
+  memblokir lrclib.net) tidak lagi menumpuk permintaan yang menunggu batas waktu dan memakai
+  thread latar bersama. Jawaban lrclib dibatasi 2 MB.
+- Menu Mulai > Terakhir dibuka tidak menampilkan aplikasi yang sudah dihapus, dan aplikasi yang
+  gagal dibuka tidak dicatat.
+- Volume: pembungkus Core Audio dibuat sekali (sebelumnya tiap 1,5 detik selama Pusat Kontrol
+  terbuka).
+- Log "minta perhatian" ditulis sekali per kedipan baru, tidak setiap kedip.
+
 ## [1.1.4] - 2026-12-27
 
 ### Ditambahkan (notch)

@@ -22,6 +22,7 @@ log = logging.getLogger("olympus.media.lyrics")
 
 API = "https://lrclib.net/api"
 TIMEOUT_S = 6.0
+MAX_BYTES = 2 * 1024 * 1024    # jawaban lebih besar dari ini dianggap rusak
 DURATION_SLACK_S = 3.0        # hasil pencarian: durasi boleh beda sekian detik
 LINE_MAX_S = 6.0              # baris terakhir / jeda panjang: karaoke penuh setelah sekian detik
 
@@ -93,7 +94,10 @@ def _get(path: str, params: dict, user_agent: str, opener=None):
         return opener(req)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=_context()) as r:
-            return json.loads(r.read().decode("utf-8"))
+            data = r.read(MAX_BYTES + 1)
+            if len(data) > MAX_BYTES:
+                raise ValueError("jawaban lrclib terlalu besar")
+            return json.loads(data.decode("utf-8"))
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None

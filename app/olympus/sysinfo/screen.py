@@ -11,6 +11,8 @@ import re
 import subprocess
 import sys
 
+from .. import syspaths
+
 log = logging.getLogger("olympus.sysinfo.screen")
 NO_WINDOW = 0x08000000
 
@@ -24,11 +26,22 @@ def _run(args: list[str], timeout: float = 6.0) -> str | None:
         return None
     if out.returncode != 0:
         return None
-    return out.stdout.decode("utf-8", "replace") if out.stdout else ""
+    return _decode(out.stdout) if out.stdout else ""
+
+
+def _decode(data: bytes) -> str:
+    """netsh menulis dalam code page konsol (OEM), PowerShell lewat pipa juga."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        try:
+            return data.decode("oem")              # hanya ada di Windows
+        except (LookupError, UnicodeDecodeError):
+            return data.decode("utf-8", "replace")
 
 
 def _ps(script: str) -> str | None:
-    return _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script])
+    return _run([syspaths.powershell(), "-NoProfile", "-NonInteractive", "-Command", script])
 
 
 def parse_brightness(text: str | None) -> int | None:
@@ -64,4 +77,4 @@ def parse_wifi(text: str | None) -> str | None:
 
 
 def read_wifi() -> str | None:
-    return parse_wifi(_run(["netsh", "wlan", "show", "interfaces"]))
+    return parse_wifi(_run([syspaths.system32("netsh.exe"), "wlan", "show", "interfaces"]))

@@ -509,7 +509,7 @@ class StartPanel(QWidget):
             self._rows[it.key] = w
         if not searching:                            # setelah daftar: ikon tertunda tetap dicatat
             self._fill_row(self.pinned_label, self.pinned_list, self.pinned_items())
-            self._fill_row(self.recent_label, self.recent_list, self.recent.items)
+            self._fill_row(self.recent_label, self.recent_list, self.recent_items())
             self._fill_az()
         q = self.search.text().strip()
         # Sorotan hanya saat mencari (Enter membuka hasil teratas); daftar penuh tanpa sorotan.
@@ -525,8 +525,17 @@ class StartPanel(QWidget):
             self.launcher(item)
         except OSError:
             log.exception("gagal membuka %s", item.name)
-        self.recent.add(item)
+        else:
+            self.recent.add(item)
         self.dismiss()
+
+    def recent_items(self) -> list:
+        """Terakhir dibuka, tanpa aplikasi yang sudah dihapus (dicocokkan dengan daftar aplikasi;
+        selama daftar belum terbaca, riwayat ditampilkan apa adanya)."""
+        known = {i.key: i for i in self.catalog.items}
+        if not known:
+            return list(self.recent.items)
+        return [known[i.key] for i in self.recent.items if i.key in known]
 
     # ------------------------------------------------------------ beranda
     def _row_list(self, title: str):

@@ -154,6 +154,14 @@ def _exe_of(pid: int) -> str:
 
 
 _owner_cache: dict[int, str] = {}
+
+
+def _prune_pid_caches(alive: set[int]):
+    """Buang pid yang tidak punya jendela lagi: Windows memakai ulang nomor pid, jadi exe yang
+    tersimpan untuk pid lama bisa salah untuk proses baru (ikon masuk kelompok yang salah)."""
+    for cache in (_exe_cache, _owner_cache):
+        for pid in [p for p in cache if p not in alive]:
+            del cache[pid]
 helper_owners: dict[str, str] = {}      # exe pembantu (huruf kecil) -> exe induk; untuk pin lama
 
 
@@ -198,12 +206,15 @@ def list_windows() -> list[WinInfo]:
     own_pid = os.getpid()
     out: list[WinInfo] = []
 
+    seen: set[int] = set()
+
     def cb(hwnd, _lparam):
         try:
             if not _IsWindowVisible(hwnd):
                 return True
             pid = wt.DWORD(0)
             _GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            seen.add(pid.value)
             if pid.value == own_pid:
                 return True
             n = _GetWindowTextLengthW(hwnd)
@@ -222,6 +233,7 @@ def list_windows() -> list[WinInfo]:
         return True
 
     _EnumWindows(WNDENUMPROC(cb), 0)
+    _prune_pid_caches(seen)
     return out
 
 

@@ -82,9 +82,11 @@ def wifi_ssid() -> str | None:
     if sys.platform != "win32":
         return None
     try:
-        out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True,
-                             text=True, timeout=3, creationflags=_NO_WINDOW,
-                             encoding="utf-8", errors="replace").stdout
+        from .. import syspaths
+        from .screen import _decode
+        raw = subprocess.run([syspaths.system32("netsh.exe"), "wlan", "show", "interfaces"],
+                             capture_output=True, timeout=3, creationflags=_NO_WINDOW).stdout
+        out = _decode(raw or b"")
     except (OSError, subprocess.TimeoutExpired):
         return None
     return parse_netsh_ssid(out)

@@ -66,6 +66,8 @@ class NotchManager(QObject):
         self._want_monitor = system_monitor
         self.lyrics = None                  # lirik lagu yang sedang diputar (hanya di memori)
         self._lyrics_key = None
+        self._lyrics_busy = False           # satu pencarian sekaligus (thread latar dipakai bersama)
+        self._lyrics_next = None            # lagu terbaru yang menunggu giliran
         self.fetch_lyrics = lyrics.fetch    # diganti di tes
 
         self._state_from_backend.connect(self._on_state)
@@ -247,7 +249,16 @@ class NotchManager(QObject):
         self._lyrics_key = key
         self._set_lyrics(None)
         if key is None or not state.title or not state.artist:
+            self._lyrics_next = None
             return
+        if self._lyrics_busy:
+            # Lagu dilewati cepat (atau jaringan lambat): jangan menumpuk permintaan yang bisa
+            # menunggu batas waktu dan memenuhi thread latar; cari lagu terakhir saja.
+            self._lyrics_next = state
+            return
+        self._fetch_lyrics(key, state)
+
+    def _fetch_lyrics(self, key, state: MediaState):
         from .. import VERSION, background
         ua = f"Olympus/{VERSION} (https://github.com/ProjectTara/Olympus)"
         fetch = self.fetch_lyrics
@@ -258,10 +269,16 @@ class NotchManager(QObject):
             except (OSError, ValueError) as e:      # offline, waktu habis, jawaban rusak
                 log.info("lirik tidak bisa diambil: %s", type(e).__name__)
                 return None
+        self._lyrics_busy = True
         background.run(quiet, state.title, state.artist, state.album, state.duration, ua,
-                       done=lambda res, key=key: self._lyrics_done(key, res), what="lirik")
+                       done=lambda res, key=key: self._lyrics_done(key, res),
+                       failed=lambda _e, key=key: self._lyrics_done(key, None), what="lirik")
 
     def _lyrics_done(self, key, res):
+        self._lyrics_busy = False
+        waiting, self._lyrics_next = self._lyrics_next, None
+        if waiting is not None and waiting.track_key == self._lyrics_key:
+            self._fetch_lyrics(self._lyrics_key, waiting)
         if key != self._lyrics_key:
             return                              # lagu sudah berganti
         log.info("lirik %s", f"ketemu ({len(res)} baris)" if res is not None else "tidak ketemu")

@@ -218,6 +218,7 @@ class IslandsWindow(QWidget):
         # Aplikasi minta perhatian (HSHELL_FLASH): ikonnya berdenyut sampai jendelanya dibuka.
         self._shell_msg = 0
         self.flashing: set[int] = set()
+        self._unmatched_flash: set[int] = set()    # kedipan tanpa ikon, sudah dicatat di log
         self._pulse = QTimer(self, interval=33)
         self._pulse.timeout.connect(self._pulse_tick)
 
@@ -879,35 +880,40 @@ class IslandsWindow(QWidget):
         if code in SHELL_REFRESH_CODES and not self._soon.isActive():
             self._soon.start()                       # beberapa pesan beruntun: satu pembacaan
         if code == winapi.HSHELL_FLASH and hwnd:
-            target = self._attention_target(hwnd)
+            target, how = self._attention_target(hwnd)
             if target and target != self.fg and target not in self.flashing:
                 self.flashing.add(target)
                 self._update_pulse()
+                log.info("minta perhatian: %s%s", self._entry_name(target), how)
+            elif not target and hwnd not in self._unmatched_flash:
+                if len(self._unmatched_flash) > 200:
+                    self._unmatched_flash.clear()
+                self._unmatched_flash.add(hwnd)       # dicatat sekali: kedipan berulang
+                log.info("minta perhatian: jendela tanpa ikon di taskbar")
         elif code in (winapi.HSHELL_WINDOWACTIVATED, winapi.HSHELL_RUDEAPPACTIVATED):
             self.attended(hwnd)
 
-    def _attention_target(self, hwnd: int) -> int:
+    def _entry_name(self, hwnd: int) -> str:
+        return next((e.name for e in self.entries if any(w.hwnd == hwnd for w in e.windows)), "?")
+
+    def _attention_target(self, hwnd: int) -> tuple[int, str]:
         """Jendela di taskbar yang mewakili jendela yang berkedip.
 
         Banyak aplikasi (Electron: Claude, Discord, Teams) berkedip lewat jendela pemilik yang
         tersembunyi, bukan jendela yang tampil di taskbar. Dicari berurutan: jendela itu sendiri,
         pemilik teratasnya, lalu jendela pertama dari aplikasi (exe) yang sama."""
-        shown = {w.hwnd: e for e in self.entries for w in e.windows}
+        shown = {w.hwnd for e in self.entries for w in e.windows}
         if hwnd in shown:
-            target = hwnd
-        else:
-            owner = getattr(self.api, "root_owner", lambda h: h)(hwnd)
-            if owner in shown:
-                target = owner
-            else:
-                exe = (getattr(self.api, "window_exe", lambda h: "")(hwnd) or "").lower()
-                entry = next((e for e in self.entries if e.windows and exe
-                              and any((w.exe or "").lower() == exe for w in e.windows)), None)
-                target = entry.windows[0].hwnd if entry is not None else 0
-        name = shown[target].name if target in shown else "?"
-        log.info("minta perhatian: %s%s", name, "" if target == hwnd else
-                 (" (lewat jendela lain)" if target else " (tidak ada di taskbar)"))
-        return target
+            return hwnd, ""
+        owner = getattr(self.api, "root_owner", lambda h: h)(hwnd)
+        if owner in shown:
+            return owner, " (lewat jendela pemilik)"
+        exe = (getattr(self.api, "window_exe", lambda h: "")(hwnd) or "").lower()
+        entry = next((e for e in self.entries if e.windows and exe
+                      and any((w.exe or "").lower() == exe for w in e.windows)), None)
+        if entry is None:
+            return 0, ""
+        return entry.windows[0].hwnd, " (lewat jendela lain aplikasi yang sama)"
 
     def attended(self, hwnd: int):
         """Jendela dibuka: kedipan semua jendela aplikasi itu selesai."""
