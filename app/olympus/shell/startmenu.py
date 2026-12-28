@@ -35,7 +35,8 @@ log = logging.getLogger("olympus.shell.start")
 
 SIZE = (600, 660)
 RECENT_MAX = 6
-ROW_MAX = 6
+ROW_MAX = 5            # satu baris beranda = lima kolom kotak "Semua aplikasi" di bawahnya
+GRID = QSize(104, 88)  # kotak ikon; beranda dan daftar sama supaya kolomnya sejajar
 ICON_PX = 36
 REFRESH_AFTER_S = 600
 STYLE = """
@@ -194,8 +195,14 @@ class HighlightDelegate(QStyledItemDelegate):
         f = QFont(option.font)
         fb = QFont(f)
         fb.setBold(True)
+        # Di baris terpilih latarnya sudah aksen: huruf yang cocok putih tebal bergaris bawah
+        # (aksen di atas aksen hampir tak terbaca).
+        selected = bool(option.state & QStyle.State_Selected)
+        hit = QColor("#ffffff") if selected else theme.accent()
+        if selected:
+            fb.setUnderline(True)
         parts = [(name, f, FG_TEXT)] if start < 0 else [
-            (name[:start], f, FG_TEXT), (name[start:start + n], fb, theme.accent()), (name[start + n:], f, FG_TEXT)]
+            (name[:start], f, FG_TEXT), (name[start:start + n], fb, hit), (name[start + n:], f, FG_TEXT)]
         for text, font, color in parts:
             if not text:
                 continue
@@ -241,7 +248,7 @@ class StartPanel(QWidget):
         self.list = QListWidget()
         self.list.setViewMode(QListView.IconMode)
         self.list.setIconSize(QSize(ICON_PX, ICON_PX))
-        self.list.setGridSize(QSize(104, 88))
+        self.list.setGridSize(GRID)
         self.list.setResizeMode(QListView.Adjust)
         self.list.setMovement(QListView.Static)
         self.list.setWordWrap(True)
@@ -495,7 +502,7 @@ class StartPanel(QWidget):
             self.list.setItemDelegate(self._hl)
         else:
             self.list.setViewMode(QListView.IconMode)
-            self.list.setGridSize(QSize(104, 88))
+            self.list.setGridSize(GRID)
             self.list.setItemDelegate(self._grid_delegate)
         self.home.setVisible(not searching)
         self.list.clear()
@@ -514,8 +521,14 @@ class StartPanel(QWidget):
         q = self.search.text().strip()
         # Sorotan hanya saat mencari (Enter membuka hasil teratas); daftar penuh tanpa sorotan.
         self.list.setCurrentRow(0 if q and self.list.count() else -1)
+        # Beranda: judul bagian sama gayanya dengan "DISEMATKAN"/"TERAKHIR DIBUKA".
+        kind = "dim" if q else "bagian"
+        if self.count.property("kind") != kind:
+            self.count.setProperty("kind", kind)
+            self.count.style().unpolish(self.count)
+            self.count.style().polish(self.count)
         self.count.setText(f"{len(results)} hasil untuk “{q}”" if q
-                           else f"Semua aplikasi ({len(results)})")
+                           else f"SEMUA APLIKASI · {len(results)}")
 
     def launch_item(self, w: QListWidgetItem | None):
         if w is None:
@@ -544,12 +557,12 @@ class StartPanel(QWidget):
         lst = QListWidget()
         lst.setViewMode(QListView.IconMode)
         lst.setIconSize(QSize(ICON_PX, ICON_PX))
-        lst.setGridSize(QSize(92, 80))
+        lst.setGridSize(GRID)
         lst.setFlow(QListView.LeftToRight)
         lst.setWrapping(False)
         lst.setMovement(QListView.Static)
         lst.setWordWrap(True)
-        lst.setFixedHeight(84)
+        lst.setFixedHeight(GRID.height() + 4)
         lst.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         lst.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         lst.setFocusPolicy(Qt.NoFocus)

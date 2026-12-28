@@ -966,3 +966,30 @@ def test_attention_from_hidden_owner_window(islands, monkeypatch):
     assert shown.hwnd in w.flashing
     w.attended(shown.hwnd)
     del api.window_exe, api.root_owner
+
+
+@pytest.mark.gui
+def test_minimize_animation_targets_olympus_icon(islands, monkeypatch):
+    """Windows bertanya tujuan animasi minimalkan: dijawab dengan ikon di taskbar Olympus."""
+    from olympus.shell import winapi as wa
+    w, api, app = islands
+    w.refresh(force=True)
+    w.show()
+    monkeypatch.setattr(wa, "window_rect", lambda h: (100, 900, 1100, 960))
+    monkeypatch.setattr(wa, "monitor_rect", lambda h: (0, 0, 1920, 1080))
+    for other_w in list(type(w)._all):                # pulau dari tes lain: bukan bagian tes ini
+        if other_w is not w:
+            type(w)._all.discard(other_w)
+    entry_i = next(i for i, e in enumerate(w.entries) if e.windows)
+    hwnd = w.entries[entry_i].windows[0].hwnd
+    rect = w.min_rect(hwnd)
+    slot = w.layout_.slots[entry_i]
+    dpr = w.devicePixelRatioF()
+    assert rect == (round(100 + slot.x() * dpr), round(900 + slot.y() * dpr),
+                    round(100 + (slot.x() + slot.width()) * dpr),
+                    round(900 + (slot.y() + slot.height()) * dpr))
+    assert w.min_rect(0) is None
+    other = w.min_rect(987654)                        # tidak dikenal: tengah pulau ikon
+    assert other == w._phys_rect(w.layout_.center)
+    if wa.IS_WINDOWS:
+        assert wa.ctypes.sizeof(wa.SHELLHOOKINFO) in (24, 20)   # HWND + RECT (64/32-bit)

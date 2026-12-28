@@ -13,14 +13,14 @@ import logging
 import sys
 import time
 
-from PySide6.QtCore import QPoint, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QRegion
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QRegion
 from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QPushButton, QSlider,
                                QVBoxLayout, QWidget)
 
 from .. import background
 from ..sysinfo import audio, screen as scr
-from ..ui import backdrop, theme
+from ..ui import backdrop, lineicons, theme
 from ..ui.motion import WindowMotion
 
 log = logging.getLogger("olympus.shell.control")
@@ -28,10 +28,6 @@ WIDTH = 400
 
 STYLE = """
 QWidget { color: #f2f2f7; font-size: 10pt; }
-QPushButton#ubin { text-align: left; padding: 10px 14px; border-radius: 12px; border: none;
-                   background: rgba(255,255,255,0.07); }
-QPushButton#ubin:hover { background: rgba(255,255,255,0.12); }
-QPushButton#ubin[on="true"] { background: @ACCENT@; color: @ON@; }
 QPushButton#ikon { border: none; border-radius: 8px; background: transparent; font-size: 13pt;
                    padding: 2px 6px; }
 QPushButton#ikon:hover { background: rgba(255,255,255,0.10); }
@@ -61,6 +57,68 @@ def wifi_subtitle(wifi: str | None, online: bool) -> str:
     return "Kabel / tanpa Wi-Fi" if online else "Tidak tersambung"
 
 
+TILE_ICONS = {"wifi": "wifi", "vpn": "shield", "bluetooth": "bluetooth", "fokus": "moon"}
+FG = QColor("#f2f2f7")
+FG_DIM = QColor("#a6a9c2")
+
+
+class Tile(QPushButton):
+    """Ubin: ikon garis, judul, status redup di bawahnya. Menyala: latar aksen.
+
+    text() tetap "judul\nstatus" (untuk pembaca layar dan tes); gambarnya dibuat sendiri."""
+
+    def __init__(self, key: str, title: str):
+        super().__init__()
+        self.key, self.title, self.sub, self.on = key, title, "", False
+        self.setObjectName("ubin")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(60)
+        self.setProperty("judul", title)
+        self.setAttribute(Qt.WA_Hover)
+
+    def set_state(self, on: bool, sub: str):
+        self.on, self.sub = on, sub
+        self.setText(f"{self.title}\n{sub}")
+        self.setProperty("on", on)
+        self.update()
+
+    def sizeHint(self) -> QSize:
+        return QSize(170, 60)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect())
+        path = QPainterPath()
+        path.addRoundedRect(r, 12, 12)
+        hover = self.underMouse()
+        if self.on:
+            bg = QColor(theme.accent())
+            if hover:
+                bg = bg.lighter(110)
+            fg, dim = theme.on_accent(), QColor(theme.on_accent())
+            dim.setAlpha(200)
+        else:
+            bg = QColor(255, 255, 255, 31 if hover else 18)
+            fg, dim = FG, FG_DIM
+        p.fillPath(path, bg)
+        lineicons.paint(p, TILE_ICONS[self.key], QRectF(14, r.height() / 2 - 10, 20, 20), fg)
+        x, w = 46.0, r.width() - 46 - 10
+        title = QFont(self.font())
+        title.setPointSizeF(10)
+        title.setWeight(QFont.DemiBold)
+        sub = QFont(self.font())
+        sub.setPointSizeF(9)
+        p.setFont(title)
+        p.setPen(fg)
+        p.drawText(QRectF(x, r.height() / 2 - 19, w, 19), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(title).elidedText(self.title, Qt.ElideRight, int(w)))
+        p.setFont(sub)
+        p.setPen(dim)
+        p.drawText(QRectF(x, r.height() / 2, w, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(sub).elidedText(self.sub, Qt.ElideRight, int(w)))
+
+
 def battery_text(battery) -> str:
     if battery is None:
         return "Tanpa baterai"
@@ -87,22 +145,20 @@ class ControlCenter(QWidget):
         root.setSpacing(10)
         grid = QGridLayout()
         grid.setSpacing(8)
-        self.tiles: dict[str, QPushButton] = {}
+        self.tiles: dict[str, Tile] = {}
         for i, (key, title) in enumerate((("wifi", "Wi-Fi"), ("vpn", "VPN"),
                                           ("bluetooth", "Bluetooth"), ("fokus", "Mode fokus"))):
-            b = QPushButton()
-            b.setObjectName("ubin")
-            b.setCursor(Qt.PointingHandCursor)
-            b.setMinimumHeight(60)
-            b.setProperty("judul", title)
+            b = Tile(key, title)
             b.clicked.connect(lambda _=False, k=key: self.open_settings(k))
             self.tiles[key] = b
             grid.addWidget(b, i // 2, i % 2)
         root.addLayout(grid)
 
         vol = QHBoxLayout()
-        self.mute = QPushButton("🔊")
+        self.mute = QPushButton()
         self.mute.setObjectName("ikon")
+        self.mute.setIconSize(QSize(20, 20))
+        self._set_mute_icon(False)
         self.mute.setCursor(Qt.PointingHandCursor)
         self.mute.setToolTip("Bisu / bunyikan")
         self.mute.clicked.connect(self.toggle_mute)
@@ -119,8 +175,9 @@ class ControlCenter(QWidget):
         self.bright_row = QWidget()
         br = QHBoxLayout(self.bright_row)
         br.setContentsMargins(0, 0, 0, 0)
-        sun = QLabel("☀")
-        sun.setFixedWidth(32)
+        sun = QLabel()
+        sun.setPixmap(lineicons.icon("sun", FG, 20).pixmap(20, 20))
+        sun.setFixedWidth(34)
         sun.setAlignment(Qt.AlignCenter)
         self.brightness = QSlider(Qt.Horizontal)
         self.brightness.setRange(0, 100)
@@ -146,8 +203,12 @@ class ControlCenter(QWidget):
         self.battery.setObjectName("redup")
         foot.addWidget(self.battery, 1)
         for text, tip, fn in (("Pusat Tindakan", "Pusat Tindakan Windows (Win+A)", self._action_center),
-                              ("⚙", "Pengaturan Windows", lambda: self.open_settings("windows"))):
+                              ("", "Pengaturan Windows", lambda: self.open_settings("windows"))):
             b = QPushButton(text)
+            if not text:
+                b.setIcon(lineicons.icon("gear", "#cfd0e0", 18))
+                b.setIconSize(QSize(18, 18))
+                b.setAccessibleName(tip)
             b.setObjectName("tautan")
             b.setCursor(Qt.PointingHandCursor)
             b.setToolTip(tip)
@@ -190,12 +251,12 @@ class ControlCenter(QWidget):
         p.drawPath(path)
 
     def _set_tile(self, key: str, on: bool, sub: str):
-        b = self.tiles[key]
-        b.setText(f"{b.property('judul')}\n{sub}")
-        if b.property("on") != on:
-            b.setProperty("on", on)
-            b.style().unpolish(b)
-            b.style().polish(b)
+        self.tiles[key].set_state(on, sub)
+
+    def _set_mute_icon(self, muted: bool):
+        self.muted = muted
+        self.mute.setIcon(lineicons.icon("speaker-mute" if muted else "speaker", FG, 20))
+        self.mute.setAccessibleName("Bunyikan" if muted else "Bisukan")
 
     def show_status(self):
         online, vpn = self.status.get("online", True), self.status.get("vpn", False)
@@ -219,7 +280,7 @@ class ControlCenter(QWidget):
             if not self.volume.isSliderDown():
                 self.volume.setValue(round(v.level * 100))
             self.volume_text.setText(str(self.volume.value()))
-            self.mute.setText("🔇" if v.muted else "🔊")
+            self._set_mute_icon(v.muted)
             self.device.setText((v.device or "Speaker") + "  ›")
         finally:
             self._volume_guard = False
@@ -228,7 +289,7 @@ class ControlCenter(QWidget):
         self.volume_text.setText(str(value))
         if not self._volume_guard:
             audio.set_volume(value / 100)
-            self.mute.setText("🔊" if value > 0 else "🔇")
+            self._set_mute_icon(value == 0)
 
     def toggle_mute(self):
         v = audio.get_volume()
@@ -238,7 +299,10 @@ class ControlCenter(QWidget):
 
     def _brightness_ready(self, value):
         if value is None:
-            self.bright_row.hide()
+            if not self.bright_row.isHidden():
+                self.bright_row.hide()
+                if self.isVisible() and not self.motion.closing and hasattr(self, "_anchor"):
+                    self.move(self._fit())            # tanpa celah bekas baris kecerahan
             return
         if not hasattr(self, "_anchor"):
             return

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PySide6.QtCore import (QEasingCurve, QFileInfo, QMimeData, QObject, QRectF, QSize, Qt, QTimer,
                             QUrl, QVariantAnimation, Signal)
-from PySide6.QtGui import QColor, QCursor, QFontMetrics, QGuiApplication, QPainter
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QFileIconProvider,
                                QGraphicsOpacityEffect, QGridLayout,
                                QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
@@ -30,7 +30,7 @@ from .clock import format_clock, format_date
 from .geometry import BIG, COMPACT, ISLAND_TOP
 
 CONTENT_FROM = 0.9      # isi notch besar mulai tampil saat jendela sudah 90% terbuka
-from .paint import FG, FG_DIM, font, notch_path, paint_art, paint_button
+from .paint import FG, FG_DIM, font, notch_path, paint_art, paint_button, paint_karaoke
 
 log = logging.getLogger("olympus.notch.big")
 
@@ -43,6 +43,7 @@ ANIM_MS = 240
 STYLE = """
 QWidget { color: #f2f2f7; font-size: 10pt; }
 QLabel[kind="dim"] { color: #9a9db5; }
+QLabel[kind="time"] { color: #9a9db5; font-size: 8.5pt; }
 QLabel[kind="big"] { font-size: 34pt; font-weight: 600; }
 QPushButton { background: rgba(255,255,255,0.07); border: none; border-radius: 10px;
               padding: 7px 14px; color: #f2f2f7; }
@@ -83,6 +84,47 @@ def _button(text: str, kind: str = "", slot=None) -> QPushButton:
     return b
 
 
+class TwoLine(QPushButton):
+    """Kartu dua baris: label kecil redup di atas, nilai di bawah (dipotong rapi, lengkap di
+    tooltip). text() tetap "label\nnilai"."""
+
+    def __init__(self):
+        super().__init__()
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setProperty("kind", "card")
+        self.label, self.value = "", ""
+
+    def set_lines(self, label: str, value: str):
+        self.label, self.value = label, value
+        self.setText(f"{label}\n{value}")
+        self.setToolTip(value)
+        self.update()
+
+    def paintEvent(self, _e):
+        from PySide6.QtWidgets import QStyle, QStyleOptionButton
+        p = QPainter(self)
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        opt.text = ""
+        self.style().drawControl(QStyle.CE_PushButtonBevel, opt, p, self)
+        w = self.width() - 20
+        small = QFont(self.font())
+        small.setPointSizeF(8.5)
+        big = QFont(self.font())
+        big.setPointSizeF(10)
+        big.setWeight(QFont.DemiBold)
+        h2 = self.height() / 2
+        p.setFont(small)
+        p.setPen(FG_DIM)
+        p.drawText(QRectF(10, h2 - 18, w, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(small).elidedText(self.label, Qt.ElideRight, w))
+        p.setFont(big)
+        p.setPen(FG)
+        p.drawText(QRectF(10, h2 - 1, w, 19), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(big).elidedText(self.value, Qt.ElideRight, w))
+
+
 # =================================================================== Musik
 class MusicPage(QWidget):
     def __init__(self, send_command):
@@ -90,11 +132,27 @@ class MusicPage(QWidget):
         self.send_command = send_command
         self.state: MediaState | None = None
         self.art = None
+        self.lyrics = None                            # media.lyrics.Lyrics (dari NotchManager)
         self._pressed = None
         self._tick = QTimer(self, interval=500)       # progres lagu; hanya saat tampil
         self._tick.timeout.connect(self.update)
 
+    def _lyrics_on(self) -> bool:
+        st = self.state
+        return self.lyrics is not None and st is not None and st.position is not None
+
+    def _tick_rate(self):
+        # karaoke butuh gambar ulang rapat; tanpa lirik cukup progres tiap 0,5 detik
+        fast = self._lyrics_on() and self.state.playing
+        self._tick.setInterval(60 if fast else 500)
+
+    def set_lyrics(self, lyrics):
+        self.lyrics = lyrics
+        self._tick_rate()
+        self.update()
+
     def showEvent(self, e):
+        self._tick_rate()
         self._tick.start()
         super().showEvent(e)
 
@@ -104,6 +162,7 @@ class MusicPage(QWidget):
 
     def set_state(self, state, art):
         self.state, self.art = state, art
+        self._tick_rate()
         self.update()
 
     def _buttons(self):
@@ -167,8 +226,29 @@ class MusicPage(QWidget):
         else:
             p.setPen(FG_DIM)
             p.drawText(QRectF(x, 74, w, 16), Qt.AlignLeft, "Sedang diputar" if st.playing else "Dijeda")
+        if self._lyrics_on():
+            self._paint_lyrics(p, x, w, st)
         for name, r in self._buttons().items():
             paint_button(p, name, r, st.playing, self._enabled(name), self._pressed == name)
+
+    def _paint_lyrics(self, p: QPainter, x: float, w: float, st):
+        """Tiga baris di ruang antara progres dan tombol: sebelumnya, sekarang, berikutnya."""
+        i, text, frac = self.lyrics.line_at(st.position_at())
+        prev_t, next_t = self.lyrics.text(i - 1), self.lyrics.text(i + 1)
+        if i < 0:
+            next_t = self.lyrics.text(0)
+        small = font(9.5)
+        fm = QFontMetrics(small)
+        p.setFont(small)
+        p.setPen(FG_DIM)
+        p.drawText(QRectF(x, 113, w, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                   fm.elidedText(prev_t, Qt.ElideRight, int(w)))
+        paint_karaoke(p, QRectF(x, 131, w, 24), text or "♪", frac if text else 0.0,
+                      font(12.5, bold=True), Qt.AlignLeft)
+        p.setFont(small)
+        p.setPen(FG_DIM)
+        p.drawText(QRectF(x, 157, w, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                   fm.elidedText(next_t, Qt.ElideRight, int(w)))
 
 
 # =================================================================== Rak
@@ -258,7 +338,7 @@ class ShelfPage(QWidget):
                 missing, icon = False, self.icons.icon(QFileIconProvider.File)
             else:
                 missing, icon = self.shelf.missing(path), self.icons.icon(QFileInfo(path))
-            item = QListWidgetItem(icon, (p.name or path) + (" (hilang)" if missing else ""))
+            item = QListWidgetItem(icon, (p.name or path) + ("\n(hilang)" if missing else ""))
             item.setData(Qt.UserRole, path)
             item.setToolTip(path)
             if missing:
@@ -309,11 +389,13 @@ class TimerPage(QWidget):
         self.btn_reset = _button("Ulang", slot=self._reset)
         self.btn_plus = _button("+1 menit", slot=lambda: self._add(60))
 
-        top = QHBoxLayout()
+        top = QHBoxLayout()                           # semua baris rata tengah, seperti angkanya
+        top.addStretch()
         top.addWidget(self.btn_countdown)
         top.addWidget(self.btn_stopwatch)
         top.addStretch()
         self.presets = QHBoxLayout()
+        self.presets.addStretch()
         self.preset_buttons = []
         for m in self.PRESETS:
             b = _button(f"{m} mnt", slot=lambda _=False, m=m: self._preset(m))
@@ -411,7 +493,27 @@ class ClipPage(QWidget):
             ago = "baru saja" if mins < 1 else (f"{mins} mnt lalu" if mins < 60 else f"{mins // 60} jam lalu")
             w = QListWidgetItem(f"{item.preview(90)}\n{ago}")
             w.setToolTip(item.text[:2000])
+            w.setForeground(QColor(0, 0, 0, 0))         # teks digambar oleh baris di bawah
             self.list.addItem(w)
+            # Isi putih, waktu kecil redup di bawahnya (dulu sama gaya, sulit dipindai).
+            # Tinggi dihitung dari ukuran huruf lembar gaya (sizeHint dibuat sebelum gaya
+            # terpasang, terlalu pendek: huruf berekor seperti "g" terpotong).
+            f1, f2 = QFont(self.font()), QFont(self.font())
+            f1.setPointSizeF(10)
+            f2.setPointSizeF(8.5)
+            h1, h2 = QFontMetrics(f1).height() + 6, QFontMetrics(f2).height() + 2
+            row = QWidget()
+            row.setAttribute(Qt.WA_TransparentForMouseEvents)
+            v = QVBoxLayout(row)
+            v.setContentsMargins(10, 4, 10, 4)
+            v.setSpacing(0)
+            top, low = _label(item.preview(90)), _label(ago, "time")
+            top.setFixedHeight(h1)
+            low.setFixedHeight(h2)
+            v.addWidget(top)
+            v.addWidget(low)
+            w.setSizeHint(QSize(0, h1 + h2 + 8))
+            self.list.setItemWidget(w, row)
         has = bool(self.clip.items)
         self.list.setVisible(has)
         self.empty.setVisible(not has)
@@ -486,9 +588,9 @@ class SystemPage(QWidget):
         self._busy = False
         self.rows = rows
         while len(self.cards) < len(rows):
-            b = _button("", "card")
+            b = TwoLine()
             fm = QFontMetrics(b.font())
-            b.setMinimumHeight(fm.lineSpacing() * 2 + 12)   # dua baris: label + nilai
+            b.setMinimumHeight(fm.lineSpacing() * 2 + 14)   # dua baris: label + nilai
             idx = len(self.cards)
             b.clicked.connect(lambda _=False, i=idx: self._copy(i))
             self.grid.addWidget(b, idx // self.COLUMNS, idx % self.COLUMNS)
@@ -496,9 +598,7 @@ class SystemPage(QWidget):
         for i, b in enumerate(self.cards):
             if i < len(rows):
                 label, value = rows[i]
-                fm = QFontMetrics(b.font())
-                b.setText(f"{label}\n{fm.elidedText(value, Qt.ElideRight, 140)}")
-                b.setToolTip(value)
+                b.set_lines(label, value)
                 b.setVisible(True)
             else:
                 b.setVisible(False)

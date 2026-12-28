@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QHBoxLayout, QLabe
                                QListWidgetItem, QPushButton, QScrollArea, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from . import backdrop, motion, theme
+from . import backdrop, menustyle, motion, theme
 from .menus import CHOICE_MENUS, TASKBAR_CHOICES
 
 STYLE = """
@@ -201,7 +201,8 @@ class SettingsWindow(QWidget):
     # ------------------------------------------------------------ susunan
     def apply_theme(self):
         a = theme.accent()
-        self.setStyleSheet(STYLE.replace("@ACCENT@", a.name()).replace("@ON@", theme.on_accent().name()))
+        self.setStyleSheet(STYLE.replace("@ACCENT@", a.name()).replace("@ON@", theme.on_accent().name())
+                           + menustyle.GLOBAL_QSS)
         for t in getattr(self, "toggles", {}).values():
             t.update()
         if hasattr(self, "accent_label"):

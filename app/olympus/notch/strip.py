@@ -95,7 +95,7 @@ class StripWindow(QWidget):
         now = datetime.now()
         parts = [format_date(now, year=False)]
         if b:
-            parts.append(f"{b[1]}%" + (" ⚡" if b[0] else ""))
+            parts.append(f"{b[1]}%" + (" mengisi" if b[0] else ""))
         self.right_text = " · ".join(parts)
         self.update()
 

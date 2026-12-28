@@ -260,6 +260,12 @@ def minimize(hwnd: int):
 
 
 HSHELL_WINDOWACTIVATED, HSHELL_RUDEAPPACTIVATED, HSHELL_FLASH = 4, 0x8004, 0x8006
+# Windows bertanya ke shell di mana tombol taskbar sebuah jendela (tujuan animasi minimalkan,
+# asal animasi pulihkan). lParam menunjuk SHELLHOOKINFO; isi rc lalu jawab TRUE.
+HSHELL_GETMINRECT = 5
+if IS_WINDOWS:
+    class SHELLHOOKINFO(ctypes.Structure):
+        _fields_ = [("hwnd", ctypes.c_void_p), ("rc", wt.RECT)]
 
 
 def close_window(hwnd: int) -> bool:

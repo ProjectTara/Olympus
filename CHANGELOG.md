@@ -5,6 +5,24 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diubah (rapikan tampilan)
+- Pusat Kontrol: ikon garis menggantikan emoji (speaker, kecerahan, pengaturan); ubin Wi-Fi,
+  VPN, Bluetooth, Mode fokus berikon dengan judul tebal dan status redup; tinggi panel menyusut
+  kalau baris kecerahan hilang (tanpa celah).
+- Scrollbar dan tooltip gelap di seluruh Olympus (Pengaturan, daftar, nama ikon taskbar).
+- Notch besar: tab Musik menampilkan 3 baris lirik (karaoke) bila liriknya ketemu; tab Sistem
+  memakai label kecil redup dan nilai tebal ("Disk C: kosong · 120,4 / 256,0 GB", tidak
+  terpotong); tab Clip menulis waktu kecil redup di bawah isi; tab Timer rata tengah; Rak
+  menulis "(hilang)" di baris kedua.
+- Menu Mulai: judul bagian seragam ("SEMUA APLIKASI · 12"), baris Terakhir dibuka sejajar
+  dengan kolom daftar (maks 5), huruf yang cocok tetap terbaca di baris terpilih.
+- Pratinjau jendela: lebar kartu mengikuti bentuk jendela (tinggi tetap) dan bertepi tipis.
+- Strip Pesan ruang: emoji petir diganti teks "mengisi".
+
+### Diperbaiki (animasi minimalkan)
+- Jendela yang diminimalkan (dan dipulihkan) beranimasi ke ikonnya di taskbar Olympus, bukan
+  ke posisi tombol taskbar Windows yang tersembunyi (pesan shell HSHELL_GETMINRECT).
+
 ### Diperbaiki (taskbar)
 - Ikon aplikasi yang tidak disematkan tidak lagi bertukar tempat setiap kali fokus pindah
   (Windows memberi jendela dalam urutan tumpukan). Urutannya tetap: yang dibuka lebih dulu di

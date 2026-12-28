@@ -50,7 +50,7 @@ def test_panel_volume_tiles_and_links(qapp, monkeypatch):
     panel.volume.setValue(25)                          # geser: langsung ke Windows
     assert state["level"] == pytest.approx(0.25)
     panel.toggle_mute()
-    assert state["muted"] and panel.mute.text() == "🔇"
+    assert state["muted"] and panel.muted and panel.mute.accessibleName() == "Bunyikan"
     panel._wifi_ready("KantorNet")
     assert panel.tiles["wifi"].property("on") is True and "KantorNet" in panel.tiles["wifi"].text()
     panel._brightness_ready(None)

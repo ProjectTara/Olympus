@@ -148,7 +148,11 @@ def snapshot() -> list[tuple[str, str]]:
         rows.append(("RAM", f"{vm.percent:.0f}% · {format_bytes(vm.used)} / {format_bytes(vm.total)}"))
         disk_root = "C:\\" if sys.platform == "win32" else "/"
         du = psutil.disk_usage(disk_root)
-        rows.append((f"Disk {disk_root.rstrip(chr(92))}", f"{format_bytes(du.free)} kosong dari {format_bytes(du.total)}"))
+        # Singkat supaya muat di kartu notch besar: "120,4 / 256,0 GB".
+        free, total = format_bytes(du.free), format_bytes(du.total)
+        if free.split()[-1] == total.split()[-1]:
+            free = free.rsplit(" ", 1)[0]
+        rows.append((f"Disk {disk_root.rstrip(chr(92))} kosong", f"{free} / {total}"))
         rows.append(("Menyala", format_uptime(time.time() - psutil.boot_time())))
     except Exception:
         log.exception("psutil gagal")

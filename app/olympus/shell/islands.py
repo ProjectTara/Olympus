@@ -22,6 +22,7 @@ from datetime import datetime
 
 import math
 import time
+import weakref
 
 from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import (QColor, QCursor, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen,
@@ -219,7 +220,9 @@ class IslandsWindow(QWidget):
         self._shell_msg = 0
         self.flashing: set[int] = set()
         self._unmatched_flash: set[int] = set()
-        self._order = StableOrder()                # ikon/jendela tidak melompat saat fokus pindah    # kedipan tanpa ikon, sudah dicatat di log
+        self._order = StableOrder()                # ikon/jendela tidak melompat saat fokus pindah
+        IslandsWindow._all.add(self)                # untuk animasi minimalkan antar-monitor
+        self._seq = next(IslandsWindow._counter)    # kedipan tanpa ikon, sudah dicatat di log
         self._pulse = QTimer(self, interval=33)
         self._pulse.timeout.connect(self._pulse_tick)
 
@@ -873,8 +876,62 @@ class IslandsWindow(QWidget):
             if msg.message == self._taskbar_created:
                 self.explorer_restarted.emit()
             elif self._shell_msg and msg.message == self._shell_msg:
+                if int(msg.wParam) == winapi.HSHELL_GETMINRECT and msg.lParam:
+                    info = winapi.SHELLHOOKINFO.from_address(int(msg.lParam))
+                    rect = self.min_rect(int(info.hwnd or 0))
+                    if rect is not None:
+                        info.rc = winapi.wt.RECT(*rect)
+                        return True, 1
+                    return False, 0
                 self.shell_event(int(msg.wParam), int(msg.lParam or 0))
         return False, 0
+
+    # ------------------------------------------------------------ animasi minimalkan
+    _all: "weakref.WeakSet[IslandsWindow]" = weakref.WeakSet()
+    _counter = itertools.count()
+
+    def _slot_of(self, hwnd: int) -> int:
+        """Indeks ikon di pulau tengah untuk jendela ini (-1 kalau tidak ada)."""
+        for i, e in enumerate(self.entries):
+            if any(w.hwnd == hwnd for w in e.windows):
+                return i
+        target, _how = self._attention_target(hwnd) if hwnd else (0, "")
+        return next((i for i, e in enumerate(self.entries)
+                     if target and any(w.hwnd == target for w in e.windows)), -1)
+
+    def _phys_rect(self, local: QRect) -> tuple[int, int, int, int]:
+        """Kotak lokal pulau ke piksel fisik layar (yang dipakai Windows)."""
+        l, t, _r, _b = winapi.window_rect(int(self.winId()))
+        dpr = self.devicePixelRatioF()
+        return (round(l + local.x() * dpr), round(t + local.y() * dpr),
+                round(l + (local.x() + local.width()) * dpr),
+                round(t + (local.y() + local.height()) * dpr))
+
+    def _owns_monitor_of(self, hwnd: int) -> bool:
+        ml, _mt, mr, _mb = winapi.monitor_rect(hwnd)
+        l, _t, r, _b = winapi.window_rect(int(self.winId()))
+        return mr > ml and ml <= (l + r) // 2 < mr
+
+    def min_rect(self, hwnd: int) -> tuple[int, int, int, int] | None:
+        """Tujuan animasi minimalkan/pulihkan: ikon aplikasinya di taskbar Olympus.
+
+        Pulau di monitor jendela itu yang menjawab; kalau monitor itu tanpa pulau (pilihan
+        "Utama saja"), pulau pertama yang menjawab. None = biarkan Windows/Explorer."""
+        if not self.isVisible() or self.layout_ is None or not hwnd:
+            return None
+        live = [w for w in IslandsWindow._all if w.isVisible() and w.layout_ is not None]
+        mine = self._owns_monitor_of(hwnd)
+        if not mine:
+            if any(w._owns_monitor_of(hwnd) for w in live):
+                return None
+            if live and min(live, key=lambda w: w._seq) is not self:
+                return None                           # hanya satu pulau yang menjawab
+        # Dijawab dari daftar yang ada (tanpa membaca ulang): Windows menunggu jawaban ini
+        # sebelum animasi. Jendela yang belum terdaftar: tengah pulau ikon.
+        i = self._slot_of(hwnd)
+        lay = self.layout_
+        local = lay.slots[i] if 0 <= i < len(lay.slots) else lay.center
+        return self._phys_rect(local)
 
     # ------------------------------------------------------------ minta perhatian
     def shell_event(self, code: int, hwnd: int):

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
 
 FG = QColor("#f2f2f7")
 FG_DIM = QColor("#9a9db5")
@@ -140,3 +140,23 @@ def paint_icon(p: QPainter, kind: str, r: QRectF, color: QColor):
         p.drawLine(c, QPointF(c.x(), c.y() - h * 0.25))
         p.drawLine(QPointF(x + w * 0.4, y), QPointF(x + w * 0.6, y))
     p.restore()
+
+
+def paint_karaoke(p: QPainter, rect: QRectF, text: str, frac: float, f: QFont, align):
+    """Baris lirik: bagian yang sudah dinyanyikan putih, sisanya redup."""
+    if not text:
+        return
+    p.setFont(f)
+    fm = QFontMetrics(f)
+    shown = fm.elidedText(text, Qt.ElideRight, int(rect.width()))
+    tw = fm.horizontalAdvance(shown)
+    left = rect.x() if align & Qt.AlignLeft else rect.x() + (rect.width() - tw) / 2
+    flags = align | Qt.AlignVCenter
+    p.setPen(FG_DIM)
+    p.drawText(rect, flags, shown)
+    if frac > 0:
+        p.save()
+        p.setClipRect(QRectF(left - 1, rect.y(), tw * frac + 1, rect.height()), Qt.IntersectClip)
+        p.setPen(FG)
+        p.drawText(rect, flags, shown)
+        p.restore()

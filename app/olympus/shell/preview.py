@@ -16,8 +16,18 @@ from . import winapi
 from .model import AppEntry
 from .thumbs import Thumbnail
 
-ITEM_W, THUMB_H, TITLE_H, PAD = 232, 132, 26, 10
+THUMB_H, TITLE_H, PAD = 132, 26, 10
 MAX_ITEMS = 6
+# Lebar tiap pratinjau ikut bentuk jendelanya (tinggi tetap), seperti taskbar Windows:
+# jendela tinggi (Telegram) jadi kartu sempit, jendela lebar memakai ruang penuh.
+ITEM_MIN_W, ITEM_MAX_W = 150, 300
+DEFAULT_ASPECT = 16 / 10
+
+
+def item_width(aspect: float | None) -> int:
+    """Lebar kartu untuk jendela dengan rasio lebar/tinggi `aspect`."""
+    a = aspect if aspect and 0.2 < aspect < 6 else DEFAULT_ASPECT
+    return int(min(ITEM_MAX_W, max(ITEM_MIN_W, round((THUMB_H - 4) * a + 8))))
 
 
 class PreviewPopup(QWidget):
@@ -35,7 +45,8 @@ class PreviewPopup(QWidget):
         self.hover = -1
         self.hover_close = False             # kursor di tombol × pratinjau yang disorot
         self.thumbs: list[Thumbnail] = []
-        w = PAD + len(self.windows) * (ITEM_W + PAD)
+        self.widths = [item_width(self._aspect(w)) for w in self.windows]
+        w = PAD + sum(iw + PAD for iw in self.widths)
         h = PAD * 2 + THUMB_H + TITLE_H
         geo = screen.geometry()
         x = min(max(geo.x() + 8, anchor.x() - w // 2), geo.right() - w - 8)
@@ -48,12 +59,21 @@ class PreviewPopup(QWidget):
         self._leave = QTimer(self, singleShot=True, interval=350)
         self._leave.timeout.connect(self.close_popup)
 
+    def _aspect(self, win) -> float | None:
+        """Rasio jendela dari ukurannya sekarang. Diminimalkan: ukurannya tidak berarti."""
+        rect = getattr(self.api, "window_rect", None)
+        if rect is None or getattr(win, "minimized", False):
+            return None
+        l, t, r, b = rect(win.hwnd)
+        return (r - l) / (b - t) if r - l > 100 and b - t > 100 else None
+
     def keep(self):
         """Kursor kembali ke ikon aplikasinya: jangan tutup."""
         self._leave.stop()
 
     def item_rect(self, i: int) -> QRect:
-        return QRect(PAD + i * (ITEM_W + PAD), PAD, ITEM_W, THUMB_H + TITLE_H)
+        x = PAD + sum(self.widths[k] + PAD for k in range(i))
+        return QRect(x, PAD, self.widths[i], THUMB_H + TITLE_H)
 
     def close_rect(self, i: int) -> QRect:
         """Tombol × di pojok kanan baris judul."""
@@ -128,6 +148,11 @@ class PreviewPopup(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.fillRect(self.rect(), QColor(24, 26, 40))
+        edge = QPainterPath()                        # tepi tipis: tidak menyatu dengan jendela gelap
+        edge.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 14, 14)
+        p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(edge)
         for i, w in enumerate(self.windows):
             r = self.item_rect(i)
             if i == self.hover:

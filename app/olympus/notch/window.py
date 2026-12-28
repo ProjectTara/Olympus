@@ -32,7 +32,7 @@ from . import avoid
 from .clock import CLOCK_ALWAYS, CLOCK_OFF, format_clock, format_date, ms_until_next_tick, show_clock
 from .geometry import (ART_PAD, ART_X, COMPACT, EQ_W, ISLAND_TOP, LYRIC_GAP, LYRIC_TEXT_MAX,
                        expanded_buttons, hit_button, lyric_compact_width, notch_shape)
-from .paint import notch_path, paint_art, paint_button, paint_icon
+from .paint import notch_path, paint_art, paint_button, paint_icon, paint_karaoke
 
 log = logging.getLogger("olympus.notch")
 
@@ -581,23 +581,7 @@ class NotchWindow(QWidget):
             p.drawRoundedRect(QRectF(x0 + i * (bw + gap), base_y - bh, bw, bh), 1.5, 1.5)
 
     def _paint_karaoke(self, p: QPainter, rect: QRectF, text: str, frac: float, f: QFont, align):
-        """Baris lirik: bagian yang sudah dinyanyikan putih, sisanya redup."""
-        if not text:
-            return
-        p.setFont(f)
-        fm = QFontMetrics(f)
-        shown = fm.elidedText(text, Qt.ElideRight, int(rect.width()))
-        tw = fm.horizontalAdvance(shown)
-        left = rect.x() if align & Qt.AlignLeft else rect.x() + (rect.width() - tw) / 2
-        flags = align | Qt.AlignVCenter
-        p.setPen(FG_DIM)
-        p.drawText(rect, flags, shown)
-        if frac > 0:
-            p.save()
-            p.setClipRect(QRectF(left - 1, rect.y(), tw * frac + 1, rect.height()), Qt.IntersectClip)
-            p.setPen(FG)
-            p.drawText(rect, flags, shown)
-            p.restore()
+        paint_karaoke(p, rect, text, frac, f, align)
 
     def _paint_clock_card(self, p: QPainter, s):
         now = datetime.now()

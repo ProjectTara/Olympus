@@ -101,7 +101,7 @@ def test_shelf_page_lists_files(mgr, tmp_path):
     m.shelf.add([f, tmp_path / "hilang.txt"])
     page = m.big.shelf_page
     assert page.list.count() == 2
-    assert page.list.item(1).text() == "hilang.txt (hilang)"
+    assert page.list.item(1).text() == "hilang.txt\n(hilang)"
     assert (tmp_path / "config" / "rak.json").exists()
 
 

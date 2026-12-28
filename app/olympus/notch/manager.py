@@ -214,6 +214,7 @@ class NotchManager(QObject):
             tab = "musik" if self.state is not None else big.current_tab
         big.island = 1.0 if self.config["bentuk_notch"] == "island" else 0.0
         big.set_media(self.state, self.art)
+        big.music.set_lyrics(self.lyrics)
         big.open_on(window.screen_, tab)
 
     def _on_big_closed(self):
@@ -288,6 +289,8 @@ class NotchManager(QObject):
         self.lyrics = res
         for w in self.windows.values():
             w.set_lyrics(res)
+        if self.big is not None:
+            self.big.music.set_lyrics(res)
 
     def command(self, name: str):
         """Tombol media. Putar/jeda langsung diperbarui di layar (optimistis);
