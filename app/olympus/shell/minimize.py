@@ -11,6 +11,9 @@ akibatnya animasi bawaan Windows tinggal pudar sekejap. Animasi yang terlihat di
   masing-masing dipersempit, sehingga bersama-sama membentuk corong ke arah ikon.
 * Pita tidak boleh jendela berlapis (DWM tidak menggambar thumbnail di jendela berlapis) dan
   selalu tepat seukuran gambarnya, jadi latar hitamnya tidak pernah terlihat.
+* Pita dibuat dan ditampilkan sekali saat Olympus mulai, lalu menunggu di luar layar. Membuat
+  dan menampilkan puluhan jendela saat jendela diminimalkan butuh ±0,2 detik: jendelanya
+  sempat hilang lalu muncul lagi (berkedip) sebelum animasi berjalan.
 
 Saat jendela dipulihkan tidak ada animasi: Windows langsung menampilkan jendela utuh, dan
 Olympus tidak bisa menyembunyikan jendela aplikasi lain selama animasi berjalan.
@@ -33,7 +36,8 @@ log = logging.getLogger("olympus.shell.minimize")
 
 EFFECTS = ("scale", "genie", "bawaan")
 DURATION_MS = {"scale": 300, "genie": 450}
-GENIE_STRIPS = 48
+GENIE_STRIPS = 72          # lebih banyak pita = tepi corong lebih halus
+OFFSCREEN = -32000         # pita yang tidak dipakai menunggu di luar layar (tetap tampil)
 FRAME_MS = 15
 
 Rect = tuple[int, int, int, int]            # (left, top, right, bottom), piksel fisik
@@ -127,6 +131,17 @@ class Animator(QObject):
         self._timer.timeout.connect(self._frame)
         self._job = None
 
+    def prewarm(self, count: int = GENIE_STRIPS):
+        """Buat dan tampilkan pita di luar layar sekarang, bukan saat animasi dimulai."""
+        while len(self._pool) < count:
+            s = _Strip()
+            s.setGeometry(QRect(OFFSCREEN, OFFSCREEN, 1, 1))
+            s.show()
+            self._pool.append(s)
+
+    def _park(self, strips):
+        winapi.move_windows([(int(s.winId()), OFFSCREEN, OFFSCREEN, 1, 1) for s in strips])
+
     @property
     def running(self) -> bool:
         return self._job is not None
@@ -138,8 +153,7 @@ class Animator(QObject):
             return False
         self.stop()
         count = 1 if effect == "scale" else GENIE_STRIPS
-        while len(self._pool) < count:
-            self._pool.append(_Strip())
+        self.prewarm(count)
         from .thumbs import Thumbnail
         self._active = self._pool[:count]
         for s in self._active:
@@ -170,31 +184,31 @@ class Animator(QObject):
             plan = genie_strips(job["src"], job["dst"], t, len(self._active))
         moves = []
         for strip, item in zip(self._active, plan):
-            if item is None:
-                if strip.isVisible():
-                    strip.hide()
+            if item is None:                        # pita sudah masuk ikon: tunggu di luar layar
+                moves.append((int(strip.winId()), OFFSCREEN, OFFSCREEN, 1, 1))
                 continue
             (l, tp, r, b), (v0, v1) = item
             strip.thumb.place((0, 0, r - l, b - tp), (0, round(v0 * sh), sw, round(v1 * sh)))
             moves.append((int(strip.winId()), l, tp, r - l, b - tp))
-            if not strip.isVisible():
-                # Qt diberi posisi yang sama dulu, supaya show() tidak memunculkan jendela
-                # seukuran bawaan di tempat lain sebelum dipindah.
-                dpr = strip.devicePixelRatioF() or 1.0
-                strip.setGeometry(QRect(round(l / dpr), round(tp / dpr),
-                                        max(1, round((r - l) / dpr)), max(1, round((b - tp) / dpr))))
-                strip.show()
         winapi.move_windows(moves)
 
     def stop(self):
         self._timer.stop()
+        if self._active:
+            self._park(self._active)
         for s in self._active:
-            s.hide()
             if s.thumb is not None:
                 s.thumb.close()
                 s.thumb = None
         self._active = []
         self._job = None
+
+    def close(self):
+        self.stop()
+        for s in self._pool:
+            s.close()
+            s.deleteLater()
+        self._pool = []
 
 
 class MinimizeWatcher:
@@ -212,6 +226,8 @@ class MinimizeWatcher:
             self._hook = winapi.hook_minimize_start(self._on_minimize)
             if not self._hook:
                 log.warning("hook minimalkan tidak bisa dipasang; animasi Olympus mati")
+            else:
+                self.animator.prewarm()
 
     def _on_minimize(self, hwnd: int):
         try:
@@ -229,7 +245,7 @@ class MinimizeWatcher:
             log.exception("animasi minimalkan gagal")
 
     def close(self):
-        self.animator.stop()
+        self.animator.close()
         if self._hook:
             winapi.unhook_win_event(self._hook)
             self._hook = None
