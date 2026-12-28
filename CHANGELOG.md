@@ -5,6 +5,11 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+### Diperbaiki (taskbar)
+- Ikon aplikasi yang tidak disematkan tidak lagi bertukar tempat setiap kali fokus pindah
+  (Windows memberi jendela dalam urutan tumpukan). Urutannya tetap: yang dibuka lebih dulu di
+  depan; jendela dalam satu aplikasi dan di pratinjau juga tetap urut.
+
 ### Diperbaiki (boot.pyw, hanya instalasi baru)
 - Restart karena update tidak lagi dihitung "restart beruntun": boot hanya berhenti kalau
   Olympus berhenti/restart 6 kali berturut-turut dalam waktu singkat (masing-masing < 2 menit).

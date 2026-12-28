@@ -182,3 +182,25 @@ def test_start_menu_paths(tmp_path):
     paths = {}
     appnames.scan([d], resolve=lambda p: STEAM, paths=paths)
     assert paths == {app_key(STEAM): STEAM}
+
+
+def test_stable_order_ignores_z_order():
+    """Fokus pindah = urutan tumpukan Windows berubah; ikon tidak disematkan tidak melompat."""
+    from olympus.shell.model import Pin, StableOrder, WinInfo, build_entries
+    pins = [Pin("C:\\B\\brave.exe", "", "Brave")]
+    order = StableOrder()
+    a = WinInfo(1, "Bandicam", "C:\\Bc\\bdcam.exe")
+    b = WinInfo(2, "PowerShell", "C:\\W\\powershell.exe")
+    b2 = WinInfo(3, "PowerShell 2", "C:\\W\\powershell.exe")
+    keys = lambda es: [e.name for e in es]
+    first = order.apply(build_entries(pins, [a, b, b2]))
+    names = keys(first)
+    assert names[0] == "Brave" and len(names) == 3 and [e.key for e in first[1:]] == [
+        first[1].key, first[2].key]
+    assert first[1].windows[0].hwnd == 1
+    again = order.apply(build_entries(pins, [b2, b, a]))      # PowerShell diaktifkan
+    assert keys(again) == names
+    assert [w.hwnd for w in again[2].windows] == [2, 3]         # jendela juga tetap urut
+    gone = order.apply(build_entries(pins, [b]))                # Bandicam ditutup
+    back = order.apply(build_entries(pins, [a, b]))             # dibuka lagi: ke belakang
+    assert keys(gone)[1:] == [names[2]] and keys(back)[1:] == [names[2], names[1]]

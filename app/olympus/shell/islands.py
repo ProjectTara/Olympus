@@ -35,7 +35,7 @@ from ..notch.paint import FG, FG_DIM, font, paint_icon
 from ..sysinfo import info
 from . import appnames, iconloader, launching, winapi
 from .sharp import pixel_size, sharp_pixmap
-from .model import AppEntry, build_entries, click_action, is_helper, owner_by_folder
+from .model import AppEntry, StableOrder, build_entries, click_action, is_helper, owner_by_folder
 from .pins import PinStore
 from ..ui import backdrop, theme
 from ..ui.menustyle import StyledMenu
@@ -218,7 +218,8 @@ class IslandsWindow(QWidget):
         # Aplikasi minta perhatian (HSHELL_FLASH): ikonnya berdenyut sampai jendelanya dibuka.
         self._shell_msg = 0
         self.flashing: set[int] = set()
-        self._unmatched_flash: set[int] = set()    # kedipan tanpa ikon, sudah dicatat di log
+        self._unmatched_flash: set[int] = set()
+        self._order = StableOrder()                # ikon/jendela tidak melompat saat fokus pindah    # kedipan tanpa ikon, sudah dicatat di log
         self._pulse = QTimer(self, interval=33)
         self._pulse.timeout.connect(self._pulse_tick)
 
@@ -404,7 +405,7 @@ class IslandsWindow(QWidget):
                         owners[exe.lower()] = owner
         if owners:
             self.pins.retarget_helpers(owners, names)
-        entries = build_entries(self.pins.pins, windows, names)
+        entries = self._order.apply(build_entries(self.pins.pins, windows, names))
         sig = (tuple((e.key, e.name, tuple((w.hwnd, w.title, w.minimized) for w in e.windows))
                      for e in entries), fg)
         if winapi.IS_WINDOWS and self.isVisible() == avoid.foreground_fullscreen(int(self.winId())):

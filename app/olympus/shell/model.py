@@ -176,6 +176,37 @@ def build_entries(pins: list[Pin], windows: list[WinInfo],
     return [entries[k] for k in order]
 
 
+class StableOrder:
+    """Urutan tetap untuk aplikasi yang tidak disematkan dan jendela di dalamnya.
+
+    Windows memberi jendela dalam urutan tumpukan (z-order): jendela yang baru diaktifkan pindah
+    ke depan, jadi ikon yang tidak disematkan ikut melompat tiap kali fokus berpindah. Di sini
+    yang pertama terlihat tetap di depan, sampai aplikasinya ditutup."""
+
+    def __init__(self):
+        self._seq = 0
+        self._apps: dict[str, int] = {}
+        self._wins: dict[int, int] = {}
+
+    def _rank(self, table: dict, key) -> int:
+        if key not in table:
+            self._seq += 1
+            table[key] = self._seq
+        return table[key]
+
+    def apply(self, entries: list[AppEntry]) -> list[AppEntry]:
+        alive_apps = {e.key for e in entries if not e.pin}
+        alive_wins = {w.hwnd for e in entries for w in e.windows}
+        for table, alive in ((self._apps, alive_apps), (self._wins, alive_wins)):
+            for k in [k for k in table if k not in alive]:
+                del table[k]
+        for e in entries:
+            e.windows.sort(key=lambda w: self._rank(self._wins, w.hwnd))
+        pinned = [e for e in entries if e.pin]
+        others = sorted((e for e in entries if not e.pin), key=lambda e: self._rank(self._apps, e.key))
+        return pinned + others
+
+
 def click_action(entry: AppEntry, foreground: int) -> tuple[str, int | None]:
     """Apa yang terjadi saat ikon diklik: ("launch", None), ("activate", hwnd),
     ("minimize", hwnd), atau ("choose", None) untuk aplikasi dengan banyak jendela."""
