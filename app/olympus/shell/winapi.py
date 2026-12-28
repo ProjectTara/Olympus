@@ -79,6 +79,23 @@ if IS_WINDOWS:
     _DeregisterShellHookWindow = _fn(user32, "DeregisterShellHookWindow", wt.BOOL, wt.HWND)
     _SetWindowPos = _fn(user32, "SetWindowPos", wt.BOOL, wt.HWND, wt.HWND, ctypes.c_int,
                         ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT)
+    _BeginDeferWindowPos = _fn(user32, "BeginDeferWindowPos", wt.HANDLE, ctypes.c_int)
+    _DeferWindowPos = _fn(user32, "DeferWindowPos", wt.HANDLE, wt.HANDLE, wt.HWND, wt.HWND,
+                          ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT)
+    _EndDeferWindowPos = _fn(user32, "EndDeferWindowPos", wt.BOOL, wt.HANDLE)
+
+    class WINDOWPLACEMENT(ctypes.Structure):
+        _fields_ = [("length", wt.UINT), ("flags", wt.UINT), ("showCmd", wt.UINT),
+                    ("ptMinPosition", wt.POINT), ("ptMaxPosition", wt.POINT),
+                    ("rcNormalPosition", wt.RECT), ("rcDevice", wt.RECT)]
+
+    _GetWindowPlacement = _fn(user32, "GetWindowPlacement", wt.BOOL, wt.HWND,
+                              ctypes.POINTER(WINDOWPLACEMENT))
+    WINEVENTPROC = ctypes.WINFUNCTYPE(None, wt.HANDLE, wt.DWORD, wt.HWND, wt.LONG, wt.LONG,
+                                      wt.DWORD, wt.DWORD)
+    _SetWinEventHook = _fn(user32, "SetWinEventHook", wt.HANDLE, wt.DWORD, wt.DWORD, wt.HMODULE,
+                           WINEVENTPROC, wt.DWORD, wt.DWORD, wt.DWORD)
+    _UnhookWinEvent = _fn(user32, "UnhookWinEvent", wt.BOOL, wt.HANDLE)
     _OpenProcess = _fn(kernel32, "OpenProcess", wt.HANDLE, wt.DWORD, wt.BOOL, wt.DWORD)
     _GetCurrentProcess = _fn(kernel32, "GetCurrentProcess", wt.HANDLE)
     advapi32 = ctypes.windll.advapi32
@@ -501,6 +518,79 @@ def monitor_rect(hwnd: int) -> tuple[int, int, int, int]:
     _GetMonitorInfoW(_MonitorFromWindow(hwnd, 2), ctypes.byref(info))
     m = info.rcMonitor
     return (m.left, m.top, m.right, m.bottom)
+
+
+def move_windows(moves: list[tuple[int, int, int, int, int]]):
+    """Pindah + ubah ukuran banyak jendela sekaligus (satu langkah, tanpa fokus/urutan).
+
+    moves: (hwnd, x, y, lebar, tinggi) dalam piksel fisik."""
+    if not IS_WINDOWS or not moves:
+        return
+    flags = 0x0010 | 0x0004 | 0x0200          # NOACTIVATE | NOZORDER | NOOWNERZORDER
+    h = _BeginDeferWindowPos(len(moves))
+    for hwnd, x, y, w, ht in moves:
+        if h:
+            h = _DeferWindowPos(h, hwnd, None, x, y, max(1, w), max(1, ht), flags)
+        else:
+            _SetWindowPos(hwnd, None, x, y, max(1, w), max(1, ht), flags)
+    if h:
+        _EndDeferWindowPos(h)
+
+
+def window_pid(hwnd: int) -> int:
+    if not IS_WINDOWS or not hwnd:
+        return 0
+    pid = wt.DWORD()
+    _GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def restored_rect(hwnd: int) -> tuple[int, int, int, int] | None:
+    """Kotak jendela sebelum diminimalkan (piksel fisik layar).
+
+    Saat event minimalkan sampai, jendelanya biasanya sudah di -32000, jadi dipakai posisi
+    normal dari GetWindowPlacement; jendela yang tadinya maksimal = area kerja monitornya."""
+    if not IS_WINDOWS or not hwnd:
+        return None
+    wp = WINDOWPLACEMENT()
+    wp.length = ctypes.sizeof(WINDOWPLACEMENT)
+    if not _GetWindowPlacement(hwnd, ctypes.byref(wp)):
+        return None
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(MONITORINFO)
+    _GetMonitorInfoW(_MonitorFromWindow(hwnd, 2), ctypes.byref(info))
+    work, mon = info.rcWork, info.rcMonitor
+    WPF_RESTORETOMAXIMIZED, SW_SHOWMAXIMIZED = 0x2, 3
+    if wp.flags & WPF_RESTORETOMAXIMIZED or wp.showCmd == SW_SHOWMAXIMIZED:
+        return (work.left, work.top, work.right, work.bottom)
+    r = wp.rcNormalPosition                  # koordinat area kerja: geser ke koordinat layar
+    dx, dy = work.left - mon.left, work.top - mon.top
+    return (r.left + dx, r.top + dy, r.right + dx, r.bottom + dy)
+
+
+# Callback hook tidak pernah dibebaskan (event yang sudah antre bisa datang sesudah unhook).
+_HOOK_KEEPALIVE: list = []
+
+
+def hook_minimize_start(callback):
+    """callback(hwnd) saat jendela tingkat atas mulai diminimalkan (thread GUI). Handle/0."""
+    if not IS_WINDOWS:
+        return 0
+    EVENT_SYSTEM_MINIMIZESTART, OBJID_WINDOW = 0x0016, 0
+
+    def on_event(_hook, _event, hwnd, id_object, id_child, _thread, _time):
+        if hwnd and id_object == OBJID_WINDOW and id_child == 0:
+            callback(int(hwnd))
+    proc = WINEVENTPROC(on_event)
+    _HOOK_KEEPALIVE.append(proc)
+    flags = 0x0000 | 0x0002                  # OUTOFCONTEXT | SKIPOWNPROCESS
+    return _SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, None, proc,
+                            0, 0, flags) or 0
+
+
+def unhook_win_event(handle):
+    if IS_WINDOWS and handle:
+        _UnhookWinEvent(handle)
 
 
 def move_window(hwnd: int, x: int, y: int):

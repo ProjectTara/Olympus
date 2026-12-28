@@ -222,6 +222,7 @@ class IslandsWindow(QWidget):
         self._unmatched_flash: set[int] = set()
         self._order = StableOrder()                # ikon/jendela tidak melompat saat fokus pindah
         IslandsWindow._all.add(self)                # untuk animasi minimalkan antar-monitor
+        self.minimize_effect = "scale"             # "bawaan": Explorer yang menjawab GETMINRECT
         self._seq = next(IslandsWindow._counter)    # kedipan tanpa ikon, sudah dicatat di log
         self._pulse = QTimer(self, interval=33)
         self._pulse.timeout.connect(self._pulse_tick)
@@ -917,6 +918,8 @@ class IslandsWindow(QWidget):
 
         Pulau di monitor jendela itu yang menjawab; kalau monitor itu tanpa pulau (pilihan
         "Utama saja"), pulau pertama yang menjawab. None = biarkan Windows/Explorer."""
+        if self.minimize_effect == "bawaan":
+            return None                               # animasi Windows ke tombol taskbar asli
         if not self.isVisible() or self.layout_ is None or not hwnd:
             return None
         live = [w for w in IslandsWindow._all if w.isVisible() and w.layout_ is not None]

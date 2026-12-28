@@ -993,3 +993,6 @@ def test_minimize_animation_targets_olympus_icon(islands, monkeypatch):
     assert other == w._phys_rect(w.layout_.center)
     if wa.IS_WINDOWS:
         assert wa.ctypes.sizeof(wa.SHELLHOOKINFO) in (24, 20)   # HWND + RECT (64/32-bit)
+    w.minimize_effect = "bawaan"                     # pilihan "Bawaan Windows": Explorer menjawab
+    assert w.min_rect(hwnd) is None
+    w.minimize_effect = "scale"

@@ -54,6 +54,7 @@ class ShellManager(QObject):
         self.start_panel = None
         self.control_panel = None
         self.winkey = None
+        self.minimizer = None        # animasi minimalkan Olympus (shell/minimize.py)
         self._guard = QTimer(self, interval=1000)   # sembunyikan lagi kalau Explorer memunculkan
         self._guard.timeout.connect(self.taskbar.ensure_hidden)
         self.peeking = False
@@ -112,6 +113,29 @@ class ShellManager(QObject):
             self._add(screen, hotkey=(i == 0))
         self._guard.start()
         self.apply_winkey()
+        self.apply_minimize()
+
+    # ------------------------------------------------------------ animasi minimalkan
+    def minimize_effect(self) -> str:
+        return self.config["animasi_minimalkan"]
+
+    def apply_minimize(self):
+        """Hook minimalkan dipasang sekali selama taskbar aktif; efeknya dibaca tiap kali."""
+        for w in self.windows.values():
+            w.minimize_effect = self.minimize_effect()
+        if self.minimizer is None and self.active:
+            from ..ui import theme
+            from .minimize import MinimizeWatcher
+            self.minimizer = MinimizeWatcher(self.minimize_target, self.minimize_effect,
+                                             lambda: theme.current().animations)
+
+    def minimize_target(self, hwnd: int):
+        """Kotak ikon (piksel fisik) di pulau yang menjawab untuk jendela ini."""
+        for w in self.windows.values():
+            rect = w.min_rect(hwnd)
+            if rect is not None:
+                return rect
+        return None
 
     def look(self) -> dict:
         c = self.config
@@ -338,6 +362,9 @@ class ShellManager(QObject):
         self.taskbar.release()
         self.set_peek(False)
         self._guard.stop()
+        if self.minimizer is not None:
+            self.minimizer.close()
+            self.minimizer = None
         if self.winkey is not None:
             self.winkey.uninstall()
         if self.start_panel is not None:

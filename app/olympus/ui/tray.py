@@ -216,6 +216,9 @@ class TrayApp:
                 self.shell.apply_look()
         elif key == "tombol_win_mulai":
             self.shell.apply_winkey()
+        elif key == "animasi_minimalkan":
+            if self.shell is not None:
+                self.shell.apply_minimize()
         elif key == "taskbar_aktif":
             if value and not self.config["sudah_lihat_petunjuk_taskbar"]:
                 self.notify("Taskbar pengganti aktif. Kalau ada masalah, tekan Ctrl+Alt+Shift+T "

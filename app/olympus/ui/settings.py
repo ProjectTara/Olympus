@@ -310,6 +310,9 @@ class SettingsWindow(QWidget):
         self._toggle(body, "taskbar_sembunyi_otomatis", "Sembunyikan otomatis",
                      "Taskbar turun; muncul saat kursor di tepi bawah layar.")
         self._toggle(body, "jam_taskbar_detik", "Jam pakai detik")
+        self._choice(body, "animasi_minimalkan", "Animasi minimalkan",
+                     [("scale", "Scale"), ("genie", "Genie"), ("bawaan", "Bawaan Windows")],
+                     "Seperti macOS: jendela masuk ke ikonnya. Genie lebih berat dari Scale.")
 
     def _build_menu_mulai(self, body):
         if not self.actions.has_shell:

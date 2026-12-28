@@ -19,9 +19,14 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 - Pratinjau jendela: lebar kartu mengikuti bentuk jendela (tinggi tetap) dan bertepi tipis.
 - Strip Pesan ruang: emoji petir diganti teks "mengisi".
 
-### Diperbaiki (animasi minimalkan)
-- Jendela yang diminimalkan (dan dipulihkan) beranimasi ke ikonnya di taskbar Olympus, bukan
-  ke posisi tombol taskbar Windows yang tersembunyi (pesan shell HSHELL_GETMINRECT).
+### Ditambahkan (animasi minimalkan seperti macOS)
+- Pengaturan > Taskbar > Animasi minimalkan: Scale (bawaan; jendela mengecil sambil meluncur
+  ke ikonnya, 300 ms), Genie (sisi bawah menyempit lalu tersedot ke ikon, 450 ms), atau
+  Bawaan Windows. Gambar jendelanya diambil langsung dari DWM (seperti pratinjau taskbar).
+- Olympus menjawab posisi ikon ke Windows (HSHELL_GETMINRECT), jadi animasi Windows ke tombol
+  taskbar yang tersembunyi tidak muncul lagi. Saat dipulihkan jendela langsung tampil (Olympus
+  tidak bisa menyembunyikan jendela aplikasi lain selama animasi).
+- Ikut setelan "Efek animasi" Windows: kalau dimatikan, animasi Olympus juga mati.
 
 ### Diperbaiki (taskbar)
 - Ikon aplikasi yang tidak disematkan tidak lagi bertukar tempat setiap kali fokus pindah

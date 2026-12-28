@@ -21,6 +21,7 @@ if winapi.IS_WINDOWS:
                     ("fSourceClientAreaOnly", wt.BOOL)]
 
     DWM_TNP_RECTDESTINATION, DWM_TNP_VISIBLE, DWM_TNP_SOURCECLIENTAREAONLY = 0x1, 0x8, 0x10
+    DWM_TNP_RECTSOURCE = 0x2
     _dwm = ctypes.windll.dwmapi
     _Register = ctypes.WINFUNCTYPE(ctypes.c_long, wt.HWND, wt.HWND, ctypes.POINTER(wt.HANDLE))(
         ("DwmRegisterThumbnail", _dwm))
@@ -61,6 +62,27 @@ class Thumbnail:
         p = DWM_THUMBNAIL_PROPERTIES()
         p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_SOURCECLIENTAREAONLY
         p.rcDestination = wt.RECT(l, t, r, b)
+        p.fVisible = True
+        p.fSourceClientAreaOnly = False
+        _Update(self.handle, ctypes.addressof(p))
+
+    def source_size(self) -> tuple[int, int]:
+        if self.handle is None:
+            return (0, 0)
+        size = wt.SIZE()
+        _QuerySize(self.handle, ctypes.byref(size))
+        return (size.cx, size.cy)
+
+    def place(self, dest: tuple[int, int, int, int], source: tuple[int, int, int, int]):
+        """Bagian `source` gambar jendela (piksel sumber) digambar memenuhi `dest`
+        (piksel fisik di jendela tujuan), tanpa menjaga rasio (untuk animasi Genie)."""
+        if self.handle is None:
+            return
+        p = DWM_THUMBNAIL_PROPERTIES()
+        p.dwFlags = (DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_VISIBLE
+                     | DWM_TNP_SOURCECLIENTAREAONLY)
+        p.rcDestination = wt.RECT(*dest)
+        p.rcSource = wt.RECT(*source)
         p.fVisible = True
         p.fSourceClientAreaOnly = False
         _Update(self.handle, ctypes.addressof(p))

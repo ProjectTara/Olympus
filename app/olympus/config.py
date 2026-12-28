@@ -23,7 +23,8 @@ DEFAULTS: dict = {
     "monitor_notch": "utama",
     "buka_kartu": "arahkan",
     "bentuk_notch": "notch",     # "notch" (menempel di tepi atas) atau "island" (mengambang)
-    "lirik_lagu": True,          # lirik dari lrclib.net (judul/artis dikirim, tidak disimpan)
+    "lirik_lagu": True,
+    "animasi_minimalkan": "scale",   # "scale" | "genie" | "bawaan" (Windows)          # lirik dari lrclib.net (judul/artis dikirim, tidak disimpan)
     "sudah_lihat_petunjuk": False,
     "live_activity": True,
     "riwayat_clip": True,
@@ -46,6 +47,7 @@ CHOICES: dict[str, tuple] = {
     "monitor_notch": ("utama", "semua"),
     "buka_kartu": ("arahkan", "klik"),
     "bentuk_notch": ("notch", "island"),
+    "animasi_minimalkan": ("scale", "genie", "bawaan"),
     "monitor_taskbar": ("utama", "semua"),
     "ukuran_taskbar": ("kecil", "sedang", "besar"),
     "posisi_ikon_taskbar": ("tengah", "kiri"),
