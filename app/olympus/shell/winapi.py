@@ -96,6 +96,7 @@ if IS_WINDOWS:
     _SetWinEventHook = _fn(user32, "SetWinEventHook", wt.HANDLE, wt.DWORD, wt.DWORD, wt.HMODULE,
                            WINEVENTPROC, wt.DWORD, wt.DWORD, wt.DWORD)
     _UnhookWinEvent = _fn(user32, "UnhookWinEvent", wt.BOOL, wt.HANDLE)
+    _DwmFlush = _fn(dwmapi, "DwmFlush", ctypes.c_long)
     _OpenProcess = _fn(kernel32, "OpenProcess", wt.HANDLE, wt.DWORD, wt.BOOL, wt.DWORD)
     _GetCurrentProcess = _fn(kernel32, "GetCurrentProcess", wt.HANDLE)
     advapi32 = ctypes.windll.advapi32
@@ -535,6 +536,12 @@ def move_windows(moves: list[tuple[int, int, int, int, int]]):
             _SetWindowPos(hwnd, None, x, y, max(1, w), max(1, ht), flags)
     if h:
         _EndDeferWindowPos(h)
+
+
+def dwm_flush():
+    """Tunggu komposisi DWM berikutnya (±16 ms di 60 Hz): animasi pas dengan refresh layar."""
+    if IS_WINDOWS:
+        _DwmFlush()
 
 
 def window_pid(hwnd: int) -> int:

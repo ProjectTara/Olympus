@@ -27,9 +27,10 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   taskbar yang tersembunyi tidak muncul lagi. Saat dipulihkan jendela langsung tampil (Olympus
   tidak bisa menyembunyikan jendela aplikasi lain selama animasi).
 - Ikut setelan "Efek animasi" Windows: kalau dimatikan, animasi Olympus juga mati.
-- Animasi langsung mulai tanpa kedip: jendela pita dibuat sekali saat Olympus mulai dan
-  menunggu di luar layar (dulu dibuat saat itu juga, jendela sempat hilang ±0,2 detik lalu
-  muncul lagi). Genie memakai 72 pita (dulu 48), jadi tepi corongnya lebih halus.
+- Animasi lebih halus: gambar jendela diambil sekali, lalu digambar di satu kanvas tembus
+  pandang yang mengikuti refresh layar (DwmFlush). Genie digambar per 2 baris piksel, jadi
+  tepi corongnya mulus tanpa tangga. Jendela animasi disiapkan sejak Olympus mulai (tanpa
+  kedip di awal). Tepi hitam bingkai tak terlihat Windows 11 dibuang dari gambarnya.
 
 ### Diperbaiki (taskbar)
 - Ikon aplikasi yang tidak disematkan tidak lagi bertukar tempat setiap kali fokus pindah
