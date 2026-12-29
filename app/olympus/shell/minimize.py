@@ -8,22 +8,27 @@ akibatnya animasi bawaan Windows tinggal pudar sekejap. Animasi yang terlihat di
   jendelanya sudah diminimalkan) ditaruh satu frame di posisi asli jendela, lalu diambil dari
   layar. Tepi hitam (bingkai tak terlihat Windows 11) dan sudutnya dirapikan.
 * Animasinya digambar dari gambar itu di satu kanvas tembus pandang: Scale satu gambar yang
-  diperkecil, Genie per baris 2 px yang masing-masing dipersempit membentuk corong. Tiap frame
-  menunggu komposisi DWM (DwmFlush), jadi geraknya rata dengan refresh layar.
+  diperkecil, Genie per baris layar (posisi pecahan, tepi halus) yang dipersempit membentuk
+  corong. Bagian yang tergencet diambil dari salinan yang sudah diperkecil (mipmap) supaya
+  tidak berkedip. Tiap frame menunggu komposisi DWM (DwmFlush): gerak rata dengan refresh.
 * Versi sebelumnya memindahkan puluhan jendela DWM tiap frame: tepi bertangga dan tersendat.
 * Jendela animasi dibuat sekali saat Olympus mulai dan menunggu di luar layar (tanpa kedip).
 
-Saat jendela dipulihkan tidak ada animasi: Windows langsung menampilkan jendela utuh, dan
-Olympus tidak bisa menyembunyikan jendela aplikasi lain selama animasi berjalan.
+Buka kembali lewat ikon Olympus: animasinya dibalik dari gambar yang diambil saat minimalkan
+(disimpan per jendela), baru di akhir jendela aslinya dipulihkan. Kanvas menahan frame terakhir
+sebentar sampai jendela asli tampil. Jendela yang dipulihkan lewat Alt+Tab, notifikasi, atau
+aplikasinya sendiri tetap langsung muncul: Olympus tidak bisa menahan jendela aplikasi lain.
 
 Geometri (scale_rects, genie_strips) murni Python supaya bisa dites di luar Windows.
 """
 from __future__ import annotations
 
+import bisect
 import logging
 import math
 import os
 import time
+from collections import OrderedDict
 
 from PySide6.QtCore import QObject, QRect, Qt, QTimer
 from PySide6.QtWidgets import QWidget
@@ -36,6 +41,11 @@ EFFECTS = ("scale", "genie", "bawaan")
 DURATION_MS = {"scale": 300, "genie": 450}
 GENIE_STRIPS = 72          # pita untuk tes geometri; kanvas memakai satu pita per 2 baris
 OFFSCREEN = -32000         # jendela animasi menunggu di luar layar (tetap tampil)
+CACHE_MAX = 4              # gambar jendela yang disimpan untuk animasi buka kembali
+CACHE_AGE_S = 30 * 60      # gambar lebih tua dari ini tidak dipakai (isi jendela sudah berubah)
+RESTORE_HOLD_MS = 160      # frame terakhir ditahan sampai jendela asli tampil
+MIP_LEVELS = 4             # gambar 1, 1/2, 1/4, 1/8
+MAX_ROWS = 520             # baris Genie per frame (lebih tinggi = baris 2 px)
 
 Rect = tuple[int, int, int, int]            # (left, top, right, bottom), piksel fisik
 
@@ -52,6 +62,11 @@ def _ease_in_out(t: float) -> float:
 
 def scale_rects(src: Rect, dst: Rect, t: float) -> Rect:
     """Scale: jendela mengecil seragam sambil meluncur ke ikon (t 0..1)."""
+    return tuple(round(v) for v in scale_rectf(src, dst, t))
+
+
+def scale_rectf(src: Rect, dst: Rect, t: float) -> tuple[float, float, float, float]:
+    """scale_rects tanpa pembulatan: kanvas menggambar di posisi pecahan (tidak bergetar)."""
     l0, t0, r0, b0 = src
     w0, h0 = r0 - l0, b0 - t0
     cx0, cy0 = (l0 + r0) / 2, (t0 + b0) / 2
@@ -61,7 +76,12 @@ def scale_rects(src: Rect, dst: Rect, t: float) -> Rect:
     s = 1 + (end - 1) * e
     w, h = max(2.0, w0 * s), max(2.0, h0 * s)
     cx, cy = cx0 + (cx1 - cx0) * e, cy0 + (cy1 - cy0) * e
-    return (round(cx - w / 2), round(cy - h / 2), round(cx + w / 2), round(cy + h / 2))
+    return (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+
+
+def scale_alpha(t: float) -> float:
+    """Gambar Scale memudar di 25% terakhir (masuk ke ikon), atau muncul pelan saat dibalik."""
+    return 1.0 if t < 0.75 else max(0.0, 1 - (t - 0.75) / 0.25)
 
 
 def genie_strips(src: Rect, dst: Rect, t: float, n: int = GENIE_STRIPS
@@ -99,6 +119,72 @@ def genie_strips(src: Rect, dst: Rect, t: float, n: int = GENIE_STRIPS
             continue
         out.append(((round(left), math.floor(ya), round(right), math.ceil(yb)), (v0, v1)))
     return out
+
+
+def _genie_ypos(src: Rect, iy: float, slide: float, v: float) -> float:
+    y = src[1] + v * (src[3] - src[1])
+    s = _smooth(slide * 1.35 - (1 - v) * 0.35)
+    return y + (iy - y) * s
+
+
+def genie_rows(src: Rect, dst: Rect, t: float, max_rows: int = MAX_ROWS
+               ) -> list[tuple[int, int, float, float, float, float]]:
+    """Genie per baris layar: (y atas, y bawah, kiri, kanan, v0, v1), piksel fisik.
+
+    Kebalikan genie_strips: bukan pita jendela yang ditaruh di layar, tapi tiap baris layar
+    mencari bagian jendela (v0..v1) yang jatuh di situ. Tidak ada celah atau tangga antar pita,
+    kiri/kanan pecahan (tepi digambar halus). Bentuk dan gerak sama dengan genie_strips."""
+    l0, t0, r0, b0 = src
+    il, ir = dst[0], dst[2]
+    iy = (dst[1] + dst[3]) / 2
+    bend = _smooth(t / 0.45)
+    slide = _smooth((t - 0.3) / 0.7)
+    span = max(1.0, iy - t0)
+    n = 256
+    vs = [k / n for k in range(n + 1)]
+    ys, top = [], -math.inf
+    for v in vs:                                   # posisi naik terus (dijaga monoton)
+        top = max(top, _genie_ypos(src, iy, slide, v))
+        ys.append(top)
+    ya, yb = ys[0], ys[-1]
+    if yb - ya < 0.5:
+        return []
+    first, last = math.floor(ya), math.ceil(yb)
+    step = max(1, math.ceil((last - first) / max_rows))
+
+    def v_at(y: float) -> float:
+        if y <= ya:
+            return 0.0
+        if y >= yb:
+            return 1.0
+        i = bisect.bisect_right(ys, y)
+        y_lo, y_hi = ys[i - 1], ys[i]
+        f = 0.0 if y_hi <= y_lo else (y - y_lo) / (y_hi - y_lo)
+        return vs[i - 1] + (vs[i] - vs[i - 1]) * f
+
+    out = []
+    for y in range(first, last, step):
+        y2 = min(last, y + step)
+        v0, v1 = v_at(y), v_at(y2)
+        if v1 - v0 <= 1e-6:
+            continue
+        p = min(1.0, max(0.0, ((y + y2) / 2 - t0) / span))
+        f = bend * _smooth(p ** 0.8)
+        left, right = l0 + (il - l0) * f, r0 + (ir - r0) * f
+        if right - left < 0.5:
+            continue
+        out.append((y, y2, left, right, v0, v1))
+    return out
+
+
+def mip_level(src_px: float, dst_px: float) -> int:
+    """Salinan mana yang dipakai: tiap turun satu tingkat ukurannya separuh. Baris yang
+    tergencet (banyak piksel sumber ke sedikit piksel layar) memakai salinan yang lebih kecil
+    supaya tidak berkedip."""
+    if dst_px <= 0:
+        return MIP_LEVELS - 1
+    k = src_px / dst_px
+    return 0 if k < 2 else min(MIP_LEVELS - 1, int(math.log2(k)))
 
 
 def _dark(c) -> bool:
@@ -168,8 +254,8 @@ class _Strip(QWidget):
 class _Overlay(QWidget):
     """Kanvas tembus pandang tempat animasi digambar dari gambar jendela yang sudah diambil.
 
-    Satu jendela, digambar per baris 2 px dengan perataan halus: tepi corong Genie mulus,
-    tidak bertangga seperti potongan jendela DWM."""
+    Satu jendela, digambar per baris layar dengan perataan halus (posisi pecahan): tepi corong
+    Genie mulus, tidak bertangga seperti potongan jendela DWM."""
 
     def __init__(self):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -178,6 +264,7 @@ class _Overlay(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.pix = None                         # QPixmap jendela (piksel fisik)
+        self.mips: list = []                    # pix, 1/2, 1/4, 1/8 (dibuat saat dipasang)
         self.job = None
         self.t = 0.0
         self.origin = (0, 0)                    # pojok kanvas, piksel fisik
@@ -189,33 +276,51 @@ class _Overlay(QWidget):
             return
         from PySide6.QtCore import QRectF
         from PySide6.QtGui import QPainter
+        mips = self.mips or [pix]
         p = QPainter(self)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.setRenderHint(QPainter.Antialiasing)      # tepi di posisi pecahan digambar halus
         ox, oy, k = self.origin[0], self.origin[1], self.scale
         pw, ph = pix.width(), pix.height()
 
         def local(l, t, r, b):
             return QRectF((l - ox) / k, (t - oy) / k, (r - l) / k, (b - t) / k)
         if job["effect"] == "scale":
-            p.drawPixmap(local(*scale_rects(job["src"], job["dst"], self.t)), pix,
-                         QRectF(0, 0, pw, ph))
+            l, t, r, b = scale_rectf(job["src"], job["dst"], self.t)
+            img = mips[min(len(mips) - 1, mip_level(ph, b - t))]
+            p.setOpacity(scale_alpha(self.t))
+            p.drawPixmap(local(l, t, r, b), img, QRectF(0, 0, img.width(), img.height()))
         else:
-            rows = max(8, (job["src"][3] - job["src"][1]) // 2)
-            for item in genie_strips(job["src"], job["dst"], self.t, rows):
-                if item is None:
-                    continue
-                (l, t, r, b), (v0, v1) = item
-                p.drawPixmap(local(l, t, r, b + 1), pix, QRectF(0, v0 * ph, pw, (v1 - v0) * ph))
+            for y, y2, l, r, v0, v1 in genie_rows(job["src"], job["dst"], self.t):
+                lvl = min(len(mips) - 1, max(mip_level((v1 - v0) * ph, y2 - y),
+                                             mip_level(pw, r - l)))
+                img = mips[lvl]
+                iw, ih = img.width(), img.height()
+                # +1 px ke bawah: baris berikutnya menimpa, tanpa garis tipis di antaranya
+                p.drawPixmap(local(l, y, r, y2 + 1), img,
+                             QRectF(0, v0 * ih, iw, max(0.5, (v1 - v0) * ih)))
         p.end()
+
+    def set_image(self, pix):
+        """Pasang gambar jendela beserta salinan kecilnya (dibuat sekali per animasi)."""
+        self.pix = pix
+        self.mips = [pix] if pix is not None else []
+        while pix is not None and len(self.mips) < MIP_LEVELS:
+            prev = self.mips[-1]
+            if prev.width() < 16 or prev.height() < 16:
+                break
+            self.mips.append(prev.scaled(prev.width() // 2, prev.height() // 2,
+                                         Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
 
 
 class Animator(QObject):
     """Satu animasi sekaligus.
 
-    1. Gambar DWM jendela ditaruh di posisi aslinya (satu frame) lalu diambil dari layar.
-    2. Animasi digambar dari gambar itu di satu kanvas tembus pandang, tiap frame menunggu
-       komposisi DWM (DwmFlush) supaya geraknya rata dengan refresh layar.
-    Kanvas dan jendela pengambil dibuat sekali dan dipakai ulang."""
+    Minimalkan: gambar DWM jendela ditaruh di posisi aslinya (satu frame) lalu diambil dari
+    layar, dan disimpan untuk animasi buka kembali. Buka kembali: animasi dibalik dari gambar
+    simpanan, `done` (memulihkan jendela asli) dipanggil di akhirnya, lalu kanvas menahan frame
+    terakhir sebentar. Animasi dihentikan di tengah = `done` tetap dipanggil (jendela tidak
+    pernah tertinggal diminimalkan). Kanvas dan jendela pengambil dibuat sekali."""
 
     def __init__(self):
         super().__init__()
@@ -225,6 +330,8 @@ class Animator(QObject):
         self._timer.setTimerType(Qt.PreciseTimer)
         self._timer.timeout.connect(self._frame)
         self._job = None
+        self._seq = 0
+        self._cache: OrderedDict = OrderedDict()   # hwnd -> (pixmap, src rapi, src asli, waktu)
 
     @property
     def running(self) -> bool:
@@ -241,6 +348,7 @@ class Animator(QObject):
             self._overlay.setGeometry(QRect(OFFSCREEN, OFFSCREEN, 1, 1))
             self._overlay.show()
 
+    # ------------------------------------------------------------ minimalkan
     def start(self, hwnd: int, src: Rect, dst: Rect, effect: str) -> bool:
         if effect not in DURATION_MS or not winapi.IS_WINDOWS:
             return False
@@ -258,24 +366,28 @@ class Animator(QObject):
         w, h = src[2] - src[0], src[3] - src[1]
         strip.thumb.place((0, 0, w, h), (0, 0, sw, sh))
         winapi.move_windows([(int(strip.winId()), src[0], src[1], w, h)])
-        self._job = {"src": src, "dst": dst, "effect": effect, "ms": DURATION_MS[effect]}
+        self._job = {"hwnd": hwnd, "src": src, "raw": src, "dst": dst, "effect": effect,
+                     "ms": DURATION_MS[effect], "reverse": False, "done": None}
         # Ambil gambarnya setelah DWM menggambar thumbnail itu di layar.
         QTimer.singleShot(0, self._capture)
         return True
 
-    def _capture(self):
-        job = self._job
-        if job is None:
-            return
+    def _screen_scale(self, src: Rect):
         from PySide6.QtCore import QPoint
         from PySide6.QtGui import QGuiApplication
-        winapi.dwm_flush()
-        winapi.dwm_flush()
-        src, dst = job["src"], job["dst"]
         k0 = (QGuiApplication.primaryScreen().devicePixelRatio() or 1.0)
         center = QPoint(round((src[0] + src[2]) / 2 / k0), round((src[1] + src[3]) / 2 / k0))
         screen = QGuiApplication.screenAt(center) or QGuiApplication.primaryScreen()
-        k = screen.devicePixelRatio() or 1.0
+        return screen, (screen.devicePixelRatio() or 1.0)
+
+    def _capture(self):
+        job = self._job
+        if job is None or job["reverse"]:
+            return
+        winapi.dwm_flush()
+        winapi.dwm_flush()
+        src = job["src"]
+        screen, k = self._screen_scale(src)
         g = screen.geometry()                     # grabWindow(0, ...) memakai koordinat layar itu
         pix = screen.grabWindow(0, round(src[0] / k) - g.x(), round(src[1] / k) - g.y(),
                                 round((src[2] - src[0]) / k), round((src[3] - src[1]) / k))
@@ -285,29 +397,114 @@ class Animator(QObject):
             return
         pix, src = tidy_capture(pix, src)
         job["src"] = src
+        self._remember(job["hwnd"], pix, src, job["raw"])
+        self._run(job, pix, k)
+
+    def _remember(self, hwnd: int, pix, src: Rect, raw: Rect):
+        self._cache.pop(hwnd, None)
+        self._cache[hwnd] = (pix, src, raw, time.monotonic())
+        while len(self._cache) > CACHE_MAX:
+            self._cache.popitem(last=False)
+
+    def forget(self, hwnd: int):
+        self._cache.pop(hwnd, None)
+
+    # ------------------------------------------------------------ buka kembali
+    def start_restore(self, hwnd: int, src: Rect, dst: Rect, effect: str, done) -> bool:
+        """Animasi dibalik dari ikon ke jendela, lalu `done()`. False = tidak ada animasi
+        (panggil `done` sendiri): gambar simpanan tidak ada, terlalu tua, atau ukuran jendelanya
+        sudah berubah."""
+        if effect not in DURATION_MS or not winapi.IS_WINDOWS:
+            return False
+        job = self._job
+        if job is not None and job["reverse"] and job["hwnd"] == hwnd:
+            return True                           # klik kedua saat animasi yang sama berjalan
+        item = self._cache.get(hwnd)
+        if item is None:
+            return False
+        pix, tidy, raw, when = item
+        if time.monotonic() - when > CACHE_AGE_S:
+            self.forget(hwnd)
+            return False
+        if (src[2] - src[0], src[3] - src[1]) != (raw[2] - raw[0], raw[3] - raw[1]):
+            self.forget(hwnd)                     # ukurannya berubah: gambar lama akan penyok
+            return False
+        dx, dy = src[0] - raw[0], src[1] - raw[1]  # jendela dipindah tanpa diubah ukurannya
+        tidy = (tidy[0] + dx, tidy[1] + dy, tidy[2] + dx, tidy[3] + dy)
+        self.stop()
+        self.prewarm()
+        _screen, k = self._screen_scale(tidy)
+        job = {"hwnd": hwnd, "src": tidy, "raw": src, "dst": dst, "effect": effect,
+               "ms": DURATION_MS[effect], "reverse": True, "done": done}
+        self._job = job
+        self._run(job, pix, k)
+        # Pengaman: apa pun yang terjadi, jendela dipulihkan sesudah durasi animasi.
+        seq = job["seq"]
+        QTimer.singleShot(job["ms"] + 400, lambda: self._finish_restore(seq))
+        return True
+
+    # ------------------------------------------------------------ jalan
+    def _run(self, job: dict, pix, k: float):
+        self._seq += 1
+        job["seq"] = self._seq
+        src, dst = job["src"], job["dst"]
         ov = self._overlay
-        ov.pix, ov.job, ov.t, ov.scale = pix, job, 0.0, k
+        ov.set_image(pix)
+        ov.job, ov.scale = job, k
+        ov.t = 1.0 if job["reverse"] else 0.0
         left, top = min(src[0], dst[0]), min(src[1], dst[1])
         right, bottom = max(src[2], dst[2]), max(src[3], dst[3]) + 2
         ov.origin = (left, top)
         ov.setGeometry(QRect(round(left / k), round(top / k), round((right - left) / k) + 1,
                              round((bottom - top) / k) + 1))
-        ov.repaint()                              # frame 0 = jendela utuh, baru pengambil disimpan
+        ov.repaint()                              # frame pertama, baru pengambil disimpan
         self._park_strip()
         job["t0"] = time.monotonic()
         self._timer.start()
 
     def _frame(self):
         job = self._job
-        if job is None or "t0" not in job:
+        if job is None or "t0" not in job or job.get("ended"):
             return
         t = (time.monotonic() - job["t0"]) * 1000 / job["ms"]
         if t >= 1.0:
-            self.stop()
+            if job["reverse"]:
+                self._finish_restore(job["seq"])
+            else:
+                self.stop()
             return
-        self._overlay.t = t
+        self._overlay.t = 1.0 - t if job["reverse"] else t
         self._overlay.repaint()
         winapi.dwm_flush()                        # satu frame per komposisi layar
+
+    def _finish_restore(self, seq: int):
+        """Akhir buka kembali: kanvas di frame jendela utuh, jendela asli dipulihkan, kanvas
+        disimpan setelah jendela asli sempat tampil."""
+        job = self._job
+        if job is None or job.get("seq") != seq or job.get("ended"):
+            return
+        job["ended"] = True
+        self._timer.stop()
+        ov = self._overlay
+        if ov is not None:
+            ov.t = 0.0
+            ov.repaint()
+        self._call_done(job)
+        QTimer.singleShot(RESTORE_HOLD_MS, lambda: self._end_hold(seq))
+
+    def _end_hold(self, seq: int):
+        job = self._job
+        if job is not None and job.get("seq") == seq:
+            self.stop()
+
+    @staticmethod
+    def _call_done(job: dict):
+        done, job["done"] = job.get("done"), None
+        if done is not None:
+            try:
+                done()
+            except Exception:
+                log.exception("memulihkan jendela gagal")
 
     def _park_strip(self):
         s = self._strip
@@ -321,15 +518,19 @@ class Animator(QObject):
     def stop(self):
         self._timer.stop()
         self._park_strip()
+        job, self._job = self._job, None
         ov = self._overlay
         if ov is not None and ov.job is not None:
-            ov.job, ov.pix = None, None
+            ov.job = None
+            ov.set_image(None)
             ov.setGeometry(QRect(OFFSCREEN, OFFSCREEN, 1, 1))
             ov.repaint()
-        self._job = None
+        if job is not None:
+            self._call_done(job)                  # buka kembali yang dihentikan: tetap dipulihkan
 
     def close(self):
         self.stop()
+        self._cache.clear()
         for w in (self._strip, self._overlay):
             if w is not None:
                 w.close()
@@ -369,6 +570,26 @@ class MinimizeWatcher:
             self.animator.start(hwnd, src, dst, effect)
         except Exception:
             log.exception("animasi minimalkan gagal")
+
+    def restore(self, hwnd: int) -> bool:
+        """Buka kembali jendela yang diminimalkan lewat ikon Olympus, dengan animasi dibalik.
+        True = animasi berjalan dan jendela dipulihkan di akhirnya; False = pemanggil
+        memulihkan sendiri (tanpa animasi)."""
+        try:
+            effect = self.effect()
+            if effect not in DURATION_MS or not self.animations_on():
+                return False
+            if not winapi.is_minimized(hwnd):
+                return False
+            dst = self.target(hwnd)
+            src = winapi.restored_rect(hwnd)
+            if dst is None or src is None:
+                return False
+            return self.animator.start_restore(hwnd, src, dst, effect,
+                                               lambda: winapi.activate(hwnd))
+        except Exception:
+            log.exception("animasi buka kembali gagal")
+            return False
 
     def close(self):
         self.animator.close()

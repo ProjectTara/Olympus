@@ -69,3 +69,115 @@ def test_overlay_draws_scale_and_genie(qapp_min):
         for t in (0.0, 0.3, 0.7, 0.99):
             ov.t = t
             assert not ov.grab().isNull()
+
+
+def test_genie_rows_cover_window_without_gaps():
+    from olympus.shell.minimize import genie_rows
+    rows = genie_rows(SRC, DST, 0.0)
+    assert rows[0][0] == SRC[1] and rows[-1][1] == SRC[3]
+    assert all(r[2] == SRC[0] and r[3] == SRC[2] for r in rows)        # utuh di awal
+    for t in (0.0, 0.25, 0.5, 0.75):
+        rows = genie_rows(SRC, DST, t)
+        assert rows and rows[0][4] == pytest.approx(0, abs=1e-6)
+        assert rows[-1][5] == pytest.approx(1, abs=1e-6)                # seluruh isi jendela
+        for a, b in zip(rows, rows[1:]):
+            assert b[0] == a[1]                                         # baris layar bersambung
+            assert b[4] == pytest.approx(a[5], abs=1e-9)                # isi jendela bersambung
+        assert len(rows) <= 520
+    mid = genie_rows(SRC, DST, 0.4)
+    assert mid[-1][3] - mid[-1][2] < mid[0][3] - mid[0][2]              # bawah menyempit
+    assert any(r[2] != int(r[2]) for r in mid)                          # posisi pecahan, bukan tangga
+    end = genie_rows(SRC, DST, 1.0)
+    assert sum(r[1] - r[0] for r in end) <= 2                           # sudah masuk ke ikon
+
+
+def test_mip_level_for_squeezed_rows():
+    from olympus.shell.minimize import MIP_LEVELS, mip_level
+    assert mip_level(10, 10) == 0 and mip_level(10, 6) == 0
+    assert mip_level(40, 10) == 2
+    assert mip_level(1000, 1) == MIP_LEVELS - 1 and mip_level(5, 0) == MIP_LEVELS - 1
+
+
+def _fake_windows(monkeypatch):
+    from olympus.shell import winapi
+    monkeypatch.setattr(winapi, "IS_WINDOWS", True)
+    monkeypatch.setattr(winapi, "move_windows", lambda moves: None)
+    monkeypatch.setattr(winapi, "dwm_flush", lambda: None)
+
+
+def _wait(qapp, cond, ms=2000):
+    import time
+    end = time.monotonic() + ms / 1000
+    while not cond() and time.monotonic() < end:
+        qapp.processEvents()
+        time.sleep(0.005)
+
+
+def test_restore_plays_reverse_then_restores_window(qapp_min, monkeypatch):
+    from PySide6.QtGui import QColor, QPixmap
+    from olympus.shell import minimize
+    _fake_windows(monkeypatch)
+    an = minimize.Animator()
+    pix = QPixmap(300, 400)
+    pix.fill(QColor("#3070c0"))
+    src = (400, 50, 700, 450)
+    an._remember(7, pix, (402, 50, 698, 448), src)
+    calls = []
+    assert an.start_restore(7, src, DST, "scale", lambda: calls.append(1))
+    assert an.running and an._overlay.t == 1.0                         # mulai dari ikon
+    assert an.start_restore(7, src, DST, "scale", lambda: calls.append(2))   # klik kedua: abaikan
+    _wait(qapp_min, lambda: calls)
+    assert calls == [1]                                                # dipulihkan sekali, di akhir
+    _wait(qapp_min, lambda: not an.running)
+    assert not an.running and an._overlay.job is None                  # kanvas disimpan lagi
+    # ukuran jendela berubah: tanpa animasi, gambar lama dibuang
+    assert not an.start_restore(7, (400, 50, 900, 450), DST, "scale", lambda: None)
+    assert 7 not in an._cache
+    an.close()
+
+
+def test_restore_interrupted_still_restores(qapp_min, monkeypatch):
+    from PySide6.QtGui import QColor, QPixmap
+    from olympus.shell import minimize
+    _fake_windows(monkeypatch)
+    an = minimize.Animator()
+    pix = QPixmap(300, 400)
+    pix.fill(QColor("#3070c0"))
+    src = (400, 50, 700, 450)
+    an._remember(9, pix, src, src)
+    calls = []
+    assert an.start_restore(9, (420, 60, 720, 460), DST, "genie", lambda: calls.append(1))
+    assert an._job["src"] == (420, 60, 720, 460)                       # jendela dipindah: ikut
+    an.stop()                                                          # mis. jendela lain diminimalkan
+    assert calls == [1]
+    assert not an.start_restore(5, src, DST, "genie", lambda: None)    # tanpa gambar simpanan
+    an.close()
+
+
+def test_cache_keeps_latest_windows_only(qapp_min):
+    from PySide6.QtGui import QPixmap
+    from olympus.shell import minimize
+    an = minimize.Animator()
+    for h in range(minimize.CACHE_MAX + 3):
+        an._remember(h, QPixmap(10, 10), SRC, SRC)
+    assert list(an._cache) == list(range(3, minimize.CACHE_MAX + 3))
+    an.close()
+
+
+def test_island_click_uses_restorer_first():
+    from olympus.shell.islands import IslandsWindow
+
+    class Obj:
+        def __init__(self, result):
+            self.activated = []
+            self.api = type("A", (), {"activate": lambda _s, h: self.activated.append(h)})()
+            self.restorer = lambda h: result
+    taken = Obj(True)
+    IslandsWindow.restore_or_activate(taken, 5)
+    assert taken.activated == []                     # animasi yang memulihkan
+    plain = Obj(False)
+    IslandsWindow.restore_or_activate(plain, 5)
+    assert plain.activated == [5]
+    plain.restorer = None
+    IslandsWindow.restore_or_activate(plain, 6)
+    assert plain.activated == [5, 6]

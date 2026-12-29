@@ -223,6 +223,7 @@ class IslandsWindow(QWidget):
         self._order = StableOrder()                # ikon/jendela tidak melompat saat fokus pindah
         IslandsWindow._all.add(self)                # untuk animasi minimalkan antar-monitor
         self.minimize_effect = "scale"             # "bawaan": Explorer yang menjawab GETMINRECT
+        self.restorer = None                       # hwnd -> True kalau animasi buka kembali jalan
         self._seq = next(IslandsWindow._counter)    # kedipan tanpa ikon, sudah dicatat di log
         self._pulse = QTimer(self, interval=33)
         self._pulse.timeout.connect(self._pulse_tick)
@@ -770,12 +771,19 @@ class IslandsWindow(QWidget):
         if action == "launch":
             self._launch(entry)
         elif action == "activate":
-            self.api.activate(hwnd)
+            self.restore_or_activate(hwnd)
         elif action == "minimize":
             self.api.minimize(hwnd)
         elif action == "choose":
             self._open_preview(i)
         QTimer.singleShot(150, lambda: self.refresh(force=True))
+
+    def restore_or_activate(self, hwnd: int):
+        """Jendela yang diminimalkan dibuka dengan animasi dibalik kalau bisa (minimize.py);
+        selain itu langsung dibawa ke depan."""
+        if self.restorer is not None and self.restorer(hwnd):
+            return
+        self.api.activate(hwnd)
 
     def _launch(self, entry: AppEntry):
         path = (entry.pin.path if entry.pin else "") or entry.exe
@@ -829,6 +837,7 @@ class IslandsWindow(QWidget):
         slot = self.layout_.slots[index]
         anchor = self.mapToGlobal(QPoint(slot.center().x(), slot.top()))
         self.preview = PreviewPopup(self.entries[index], self.api, anchor, self.screen_)
+        self.preview.activate = self.restore_or_activate
         self.preview.closed.connect(self._preview_closed)
         name = self.entries[index].name
         self.preview.close_requested.connect(lambda h, t, n=name: self.close_windows([h], n))

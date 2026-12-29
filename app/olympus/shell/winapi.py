@@ -272,6 +272,10 @@ def activate(hwnd: int):
         _SetForegroundWindow(hwnd)
 
 
+def is_minimized(hwnd: int) -> bool:
+    return bool(IS_WINDOWS and hwnd and _IsIconic(hwnd))
+
+
 def minimize(hwnd: int):
     if IS_WINDOWS:
         _ShowWindow(hwnd, SW_MINIMIZE)

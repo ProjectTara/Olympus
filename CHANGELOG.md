@@ -24,12 +24,17 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   ke ikonnya, 300 ms), Genie (sisi bawah menyempit lalu tersedot ke ikon, 450 ms), atau
   Bawaan Windows. Gambar jendelanya diambil langsung dari DWM (seperti pratinjau taskbar).
 - Olympus menjawab posisi ikon ke Windows (HSHELL_GETMINRECT), jadi animasi Windows ke tombol
-  taskbar yang tersembunyi tidak muncul lagi. Saat dipulihkan jendela langsung tampil (Olympus
-  tidak bisa menyembunyikan jendela aplikasi lain selama animasi).
+  taskbar yang tersembunyi tidak muncul lagi.
+- Buka kembali lewat ikon Olympus (atau pratinjaunya): animasinya dibalik, jendela keluar dari
+  ikon lalu dipulihkan di akhir animasi. Gambarnya dari saat diminimalkan (4 jendela terakhir,
+  maksimal 30 menit). Lewat Alt+Tab, notifikasi, atau aplikasinya sendiri jendela tetap
+  langsung muncul (Olympus tidak bisa menahan jendela aplikasi lain).
 - Ikut setelan "Efek animasi" Windows: kalau dimatikan, animasi Olympus juga mati.
 - Animasi lebih halus: gambar jendela diambil sekali, lalu digambar di satu kanvas tembus
-  pandang yang mengikuti refresh layar (DwmFlush). Genie digambar per 2 baris piksel, jadi
-  tepi corongnya mulus tanpa tangga. Jendela animasi disiapkan sejak Olympus mulai (tanpa
+  pandang yang mengikuti refresh layar (DwmFlush). Genie digambar per baris layar di posisi
+  pecahan dengan tepi halus, dan bagian yang tergencet memakai salinan gambar yang sudah
+  diperkecil, jadi corongnya mulus tanpa tangga atau kedip. Scale juga di posisi pecahan dan
+  memudar saat masuk ke ikon. Jendela animasi disiapkan sejak Olympus mulai (tanpa
   kedip di awal). Tepi hitam bingkai tak terlihat Windows 11 dibuang dari gambarnya.
 
 ### Diperbaiki (taskbar)

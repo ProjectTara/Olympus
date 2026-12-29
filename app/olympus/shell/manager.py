@@ -128,6 +128,9 @@ class ShellManager(QObject):
             from .minimize import MinimizeWatcher
             self.minimizer = MinimizeWatcher(self.minimize_target, self.minimize_effect,
                                              lambda: theme.current().animations)
+        restorer = self.minimizer.restore if self.minimizer is not None else None
+        for w in self.windows.values():
+            w.restorer = restorer
 
     def minimize_target(self, hwnd: int):
         """Kotak ikon (piksel fisik) di pulau yang menjawab untuk jendela ini."""
@@ -195,6 +198,8 @@ class ShellManager(QObject):
         w.control_requested.connect(self.toggle_control)
         w.start()
         self.windows[screen] = w
+        w.minimize_effect = self.minimize_effect()
+        w.restorer = self.minimizer.restore if self.minimizer is not None else None
         log.info("pulau taskbar dibuat di monitor %s", screen.name())
 
     # ------------------------------------------------------------ tombol ^

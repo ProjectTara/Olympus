@@ -41,6 +41,7 @@ class PreviewPopup(QWidget):
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setMouseTracking(True)
         self.entry, self.api, self.screen_ = entry, api, screen
+        self.activate = api.activate         # islands menggantinya: buka kembali beranimasi
         self.windows = entry.windows[:MAX_ITEMS]
         self.hover = -1
         self.hover_close = False             # kursor di tombol × pratinjau yang disorot
@@ -123,7 +124,7 @@ class PreviewPopup(QWidget):
             self.close_requested.emit(self.windows[i].hwnd, self.windows[i].title)
             self.close_popup()
         elif e.button() == Qt.LeftButton:
-            self.api.activate(self.windows[i].hwnd)
+            self.activate(self.windows[i].hwnd)
             self.close_popup()
         elif e.button() == Qt.MiddleButton:
             self.close_requested.emit(self.windows[i].hwnd, self.windows[i].title)
