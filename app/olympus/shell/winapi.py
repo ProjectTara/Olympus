@@ -760,3 +760,46 @@ def power(action: str) -> str | None:
     flags = (EWX_REBOOT if action == "restart" else EWX_SHUTDOWN | EWX_POWEROFF)
     second = _exit_windows(flags)
     return None if second is None else f"{first}; {second}"
+
+
+# Animasi minimalkan/maksimalkan bawaan Windows ("Animate windows when minimizing and
+# maximizing"). Saat Olympus menggambar animasinya sendiri, animasi bawaan ini ikut berjalan
+# ke ikon Olympus (jawaban GETMINRECT) dan terlihat dobel, jadi dimatikan selama itu.
+# Diubah TANPA SPIF_UPDATEINIFILE: hanya untuk sesi ini, registri (pilihan pengguna) tidak
+# disentuh, jadi kalau Olympus mati mendadak, Windows kembali normal saat masuk akun berikutnya.
+SPI_GETANIMATION, SPI_SETANIMATION = 0x0048, 0x0049
+if IS_WINDOWS:
+    class ANIMATIONINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wt.UINT), ("iMinAnimate", ctypes.c_int)]
+
+
+def min_animate() -> bool | None:
+    """Animasi bawaan sedang menyala (sesi ini)? None = tidak bisa dibaca."""
+    if not IS_WINDOWS:
+        return None
+    info = ANIMATIONINFO(ctypes.sizeof(ANIMATIONINFO), 0)
+    if not ctypes.windll.user32.SystemParametersInfoW(SPI_GETANIMATION, info.cbSize,
+                                                      ctypes.byref(info), 0):
+        return None
+    return bool(info.iMinAnimate)
+
+
+def set_min_animate(on: bool) -> bool:
+    if not IS_WINDOWS:
+        return False
+    info = ANIMATIONINFO(ctypes.sizeof(ANIMATIONINFO), 1 if on else 0)
+    return bool(ctypes.windll.user32.SystemParametersInfoW(SPI_SETANIMATION, info.cbSize,
+                                                           ctypes.byref(info), 0))
+
+
+def min_animate_saved() -> bool:
+    """Pilihan pengguna yang tersimpan (registri). Tidak ada = menyala (bawaan Windows)."""
+    if not IS_WINDOWS:
+        return True
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Control Panel\Desktop\WindowMetrics") as k:
+            return str(winreg.QueryValueEx(k, "MinAnimate")[0]).strip() != "0"
+    except OSError:
+        return True

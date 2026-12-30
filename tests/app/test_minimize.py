@@ -181,3 +181,49 @@ def test_island_click_uses_restorer_first():
     plain.restorer = None
     IslandsWindow.restore_or_activate(plain, 6)
     assert plain.activated == [5, 6]
+
+
+def _fake_min_animate(monkeypatch, now: bool, saved: bool):
+    from olympus.shell import winapi
+    state = {"now": now, "sets": []}
+    monkeypatch.setattr(winapi, "min_animate", lambda: state["now"])
+    monkeypatch.setattr(winapi, "min_animate_saved", lambda: saved)
+
+    def set_(on):
+        state["now"] = on
+        state["sets"].append(on)
+        return True
+    monkeypatch.setattr(winapi, "set_min_animate", set_)
+    return state
+
+
+def test_native_animation_off_while_olympus_animates(monkeypatch):
+    """Animasi bawaan Windows ikut jalan ke ikon Olympus = jendela dobel: dimatikan, lalu
+    dikembalikan ke pilihan pengguna yang tersimpan."""
+    from olympus.shell.minimize import NativeAnimation
+    st = _fake_min_animate(monkeypatch, now=True, saved=True)
+    na = NativeAnimation()
+    na.apply(True)
+    na.apply(True)                                   # tidak diubah dua kali
+    assert st["now"] is False and st["sets"] == [False]
+    na.release()
+    assert st["now"] is True and st["sets"] == [False, True]
+    na.release()
+    assert st["sets"] == [False, True]               # tidak menyentuh apa pun lagi
+
+
+def test_native_animation_restores_saved_choice_not_leftover(monkeypatch):
+    """Sisa Olympus yang mati mendadak (sesi mati, registri menyala): dilepas = menyala.
+    Pengguna yang memang mematikannya (registri mati): tetap mati."""
+    from olympus.shell.minimize import NativeAnimation
+    st = _fake_min_animate(monkeypatch, now=False, saved=True)
+    na = NativeAnimation()
+    na.apply(True)
+    assert st["sets"] == []                          # sudah mati: tidak perlu diubah
+    na.release()
+    assert st["now"] is True
+    st = _fake_min_animate(monkeypatch, now=True, saved=False)
+    na = NativeAnimation()
+    na.apply(True)
+    na.release()
+    assert st["now"] is False

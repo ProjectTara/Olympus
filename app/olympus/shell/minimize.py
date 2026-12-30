@@ -43,7 +43,7 @@ GENIE_STRIPS = 72          # pita untuk tes geometri; kanvas memakai satu pita p
 OFFSCREEN = -32000         # jendela animasi menunggu di luar layar (tetap tampil)
 CACHE_MAX = 4              # gambar jendela yang disimpan untuk animasi buka kembali
 CACHE_AGE_S = 30 * 60      # gambar lebih tua dari ini tidak dipakai (isi jendela sudah berubah)
-RESTORE_HOLD_MS = 160      # frame terakhir ditahan sampai jendela asli tampil
+RESTORE_HOLD_MS = 80       # frame terakhir ditahan sampai jendela asli tampil
 MIP_LEVELS = 4             # gambar 1, 1/2, 1/4, 1/8
 MAX_ROWS = 520             # baris Genie per frame (lebih tinggi = baris 2 px)
 
@@ -536,6 +536,37 @@ class Animator(QObject):
                 w.close()
                 w.deleteLater()
         self._strip = self._overlay = None
+
+
+class NativeAnimation:
+    """Animasi minimalkan bawaan Windows dimatikan selama Olympus menggambar animasinya
+    sendiri (kalau tidak, keduanya jalan bersamaan dan jendela terlihat dobel).
+
+    Hanya untuk sesi ini (registri tidak disentuh). Saat dilepas, nilainya dikembalikan ke
+    pilihan pengguna yang tersimpan, bukan ke nilai saat Olympus mulai: setelah Olympus mati
+    mendadak, nilai sesi bisa tertinggal mati dan tidak boleh dianggap pilihan pengguna."""
+
+    def __init__(self):
+        self.suppressed = False
+
+    def apply(self, suppress: bool):
+        if suppress == self.suppressed:
+            return
+        try:
+            if suppress:
+                if winapi.min_animate() is not False:
+                    winapi.set_min_animate(False)
+                log.info("animasi minimalkan bawaan Windows dimatikan selama taskbar Olympus "
+                         "menggambar animasinya")
+            else:
+                winapi.set_min_animate(winapi.min_animate_saved())
+                log.info("animasi minimalkan bawaan Windows dikembalikan")
+            self.suppressed = suppress
+        except Exception:
+            log.exception("mengubah animasi bawaan Windows gagal")
+
+    def release(self):
+        self.apply(False)
 
 
 class MinimizeWatcher:

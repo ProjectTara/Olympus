@@ -55,6 +55,7 @@ class ShellManager(QObject):
         self.control_panel = None
         self.winkey = None
         self.minimizer = None        # animasi minimalkan Olympus (shell/minimize.py)
+        self.native_anim = None      # animasi bawaan Windows dimatikan selama itu
         self._guard = QTimer(self, interval=1000)   # sembunyikan lagi kalau Explorer memunculkan
         self._guard.timeout.connect(self.taskbar.ensure_hidden)
         self.peeking = False
@@ -121,16 +122,20 @@ class ShellManager(QObject):
 
     def apply_minimize(self):
         """Hook minimalkan dipasang sekali selama taskbar aktif; efeknya dibaca tiap kali."""
+        from ..ui import theme
+        from .minimize import DURATION_MS, MinimizeWatcher, NativeAnimation
         for w in self.windows.values():
             w.minimize_effect = self.minimize_effect()
         if self.minimizer is None and self.active:
-            from ..ui import theme
-            from .minimize import MinimizeWatcher
             self.minimizer = MinimizeWatcher(self.minimize_target, self.minimize_effect,
                                              lambda: theme.current().animations)
         restorer = self.minimizer.restore if self.minimizer is not None else None
         for w in self.windows.values():
             w.restorer = restorer
+        if self.native_anim is None:
+            self.native_anim = NativeAnimation()
+        self.native_anim.apply(self.active and self.minimize_effect() in DURATION_MS
+                               and theme.current().animations)
 
     def minimize_target(self, hwnd: int):
         """Kotak ikon (piksel fisik) di pulau yang menjawab untuk jendela ini."""
@@ -365,6 +370,8 @@ class ShellManager(QObject):
         # Taskbar asli dikembalikan PALING AWAL: saat Windows mati/keluar akun, proses bisa
         # dihentikan kapan saja, dan melepas hook tombol Win bisa menunggu sampai 2 detik.
         self.taskbar.release()
+        if self.native_anim is not None:
+            self.native_anim.release()            # pilihan pengguna dikembalikan, juga cepat
         self.set_peek(False)
         self._guard.stop()
         if self.minimizer is not None:

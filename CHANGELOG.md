@@ -30,6 +30,11 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   maksimal 30 menit). Lewat Alt+Tab, notifikasi, atau aplikasinya sendiri jendela tetap
   langsung muncul (Olympus tidak bisa menahan jendela aplikasi lain).
 - Ikut setelan "Efek animasi" Windows: kalau dimatikan, animasi Olympus juga mati.
+- Jendela tidak lagi terlihat dobel saat diminimalkan atau dibuka kembali: animasi bawaan
+  Windows ("Animate windows when minimizing and maximizing") ikut berjalan ke ikon Olympus,
+  jadi dimatikan selama taskbar Olympus memakai Scale atau Genie. Hanya untuk sesi ini;
+  pilihan pengguna di Windows tidak diubah dan dikembalikan saat Olympus keluar atau saat
+  memilih "Bawaan Windows". Selama itu animasi maksimalkan bawaan Windows juga tidak jalan.
 - Animasi lebih halus: gambar jendela diambil sekali, lalu digambar di satu kanvas tembus
   pandang yang mengikuti refresh layar (DwmFlush). Genie digambar per baris layar di posisi
   pecahan dengan tepi halus, dan bagian yang tergencet memakai salinan gambar yang sudah
