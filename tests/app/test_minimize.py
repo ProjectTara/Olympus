@@ -247,13 +247,16 @@ def test_seen_rect_beats_normal_position(monkeypatch):
     assert minimize.seen_rect(43) is None
 
 
-def test_visible_insets_from_dwm_bounds():
-    from olympus.shell.minimize import visible_insets
-    outer, vis = (953, -7, 1927, 1039), (960, 0, 1920, 1032)
-    assert visible_insets(outer, vis, (974, 1046)) == (7, 7, 7, 7)
-    assert visible_insets(outer, None, (974, 1046)) is None
-    assert visible_insets(outer, (900, 0, 1920, 1032), (974, 1046)) is None   # tidak masuk akal
-
+def test_visible_box_matches_dwm_thumbnail_size():
+    """Angka dari log laptop (.88): kotak luar 524x915, gambar DWM 510x908 = bagian terlihat.
+    Gambar dulu diregangkan ke kotak luar lalu dipotong: isinya bergeser dan memendek."""
+    from olympus.shell.minimize import visible_box
+    outer, vis = (1360, 82, 1884, 997), (1367, 82, 1877, 990)
+    assert visible_box(outer, vis, (510, 908)) == vis
+    assert visible_box(outer, None, (510, 908)) == vis          # tanpa GETMINRECT: sama
+    assert visible_box(outer, None, (524, 915)) == outer        # tanpa bingkai tak terlihat
+    assert visible_box(outer, None, (300, 908)) is None         # tidak masuk akal
+    assert visible_box(outer, None, (0, 0)) is None
 
 def test_restore_end_moves_held_frame_to_real_window(qapp_min, monkeypatch):
     """Jendela asli ternyata dipulihkan di tempat lain: gambar yang ditahan ikut pindah ke

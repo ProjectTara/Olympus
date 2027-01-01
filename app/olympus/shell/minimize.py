@@ -235,24 +235,28 @@ def black_margins(img, limit: int = 16) -> tuple[int, int, int, int]:
     return left, top, right, bottom
 
 
-def visible_insets(outer: Rect, visible: Rect | None, size: tuple[int, int]):
-    """Tepi tak terlihat (kiri, atas, kanan, bawah) dalam piksel gambar; None = tidak masuk
-    akal (pakai tebakan tepi hitam)."""
-    if visible is None:
+def visible_box(outer: Rect, visible: Rect | None, thumb: tuple[int, int]) -> Rect | None:
+    """Kotak bagian jendela yang terlihat, seukuran gambar DWM-nya (DwmQueryThumbnailSource
+    Size memberi ukuran TERLIHAT, tanpa bingkai tak terlihat). Dari kotak terlihat DWM kalau
+    ada dan ukurannya cocok; selain itu bingkai tak terlihat Windows 10/11: kiri = kanan,
+    atas 0, sisanya di bawah. None = ukurannya tidak masuk akal."""
+    sw, sh = thumb
+    if sw <= 0 or sh <= 0:
         return None
+    if visible is not None and (visible[2] - visible[0], visible[3] - visible[1]) == (sw, sh):
+        return visible
     w, h = outer[2] - outer[0], outer[3] - outer[1]
-    if w <= 0 or h <= 0:
+    dw, dh = w - sw, h - sh
+    if not (0 <= dw <= 40 and 0 <= dh <= 40):
         return None
-    ins = (visible[0] - outer[0], visible[1] - outer[1], outer[2] - visible[2], outer[3] - visible[3])
-    if any(v < 0 or v > 40 for v in ins):
-        return None
-    kx, ky = size[0] / w, size[1] / h
-    return (round(ins[0] * kx), round(ins[1] * ky), round(ins[2] * kx), round(ins[3] * ky))
+    left = outer[0] + dw // 2
+    return (left, outer[1], left + sw, outer[1] + sh)
 
 
 def tidy_capture(pix, src: Rect, insets=None):
     """Buang tepi tak terlihat, bulatkan sudut (Windows 11, 8 px). Mengembalikan (pixmap,
-    src baru). `insets` dari kotak terlihat DWM; tanpa itu ditebak dari tepi hitam."""
+    src baru). `insets` (0,0,0,0) = gambar sudah persis bagian terlihat; None = tebak dari
+    tepi hitam."""
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QImage, QPainter, QPainterPath, QPixmap
     img = pix.toImage()
@@ -406,14 +410,18 @@ class Animator(QObject):
             self.stop()
             return False
         sw, sh = strip.thumb.source_size()
-        w, h = src[2] - src[0], src[3] - src[1]
-        if (sw, sh) != (w, h):
-            log.info("ukuran gambar DWM %sx%s beda dengan kotak jendela %s", sw, sh, src)
+        vis = visible_box(src, visible, (sw, sh))
+        exact = vis is not None
+        if vis is None:                           # ukurannya tidak cocok: tebak dari tepi hitam
+            log.info("ukuran gambar DWM %sx%s tidak cocok dengan jendela %s", sw, sh, src)
+            vis, sw, sh = src, src[2] - src[0], src[3] - src[1]
+        w, h = vis[2] - vis[0], vis[3] - vis[1]
+        # Gambar DWM = bagian jendela yang terlihat, 1:1 (tidak diregangkan ke kotak luar).
         strip.thumb.place((0, 0, w, h), (0, 0, sw, sh))
-        winapi.move_windows([(int(strip.winId()), src[0], src[1], w, h)])
-        self._job = {"hwnd": hwnd, "src": src, "raw": src, "dst": dst, "effect": effect,
+        winapi.move_windows([(int(strip.winId()), vis[0], vis[1], w, h)])
+        self._job = {"hwnd": hwnd, "src": vis, "raw": src, "dst": dst, "effect": effect,
                      "ms": DURATION_MS[effect], "reverse": False, "done": None,
-                     "visible": visible}
+                     "exact": exact}
         # Ambil gambarnya setelah DWM menggambar thumbnail itu di layar.
         QTimer.singleShot(0, self._capture)
         return True
@@ -441,8 +449,7 @@ class Animator(QObject):
             log.info("gambar jendela tidak bisa diambil; animasi dilewati")
             self.stop()
             return
-        ins = visible_insets(src, job.get("visible"), (pix.width(), pix.height()))
-        pix, src = tidy_capture(pix, src, ins)
+        pix, src = tidy_capture(pix, src, (0, 0, 0, 0) if job.get("exact") else None)
         job["src"] = src
         self._remember(job["hwnd"], pix, src, job["raw"])
         self._run(job, pix, k)

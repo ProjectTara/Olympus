@@ -43,6 +43,10 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 - Kalau jendela ternyata dipulihkan di tempat lain dari gambar animasinya, gambar yang
   ditahan di akhir langsung dipindah ke jendela asli dan simpanannya diperbaiki. Posisi tiap
   animasi dicatat di log untuk pemeriksaan.
+- Gambar jendela untuk animasi tidak lagi diregangkan: gambar DWM berukuran bagian jendela
+  yang terlihat (tanpa bingkai tak terlihat, mis. 510x908 untuk jendela 524x915), dulu
+  ditarik ke kotak luar lalu dipotong, jadi isinya bergeser dan memendek. Sekarang diambil
+  1:1 di posisi bagian terlihat.
 - Animasi lebih halus: gambar jendela diambil sekali, lalu digambar di satu kanvas tembus
   pandang yang mengikuti refresh layar (DwmFlush). Genie digambar per baris layar di posisi
   pecahan dengan tepi halus, dan bagian yang tergencet memakai salinan gambar yang sudah
