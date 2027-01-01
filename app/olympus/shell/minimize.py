@@ -407,6 +407,8 @@ class Animator(QObject):
             return False
         sw, sh = strip.thumb.source_size()
         w, h = src[2] - src[0], src[3] - src[1]
+        if (sw, sh) != (w, h):
+            log.info("ukuran gambar DWM %sx%s beda dengan kotak jendela %s", sw, sh, src)
         strip.thumb.place((0, 0, w, h), (0, 0, sw, sh))
         winapi.move_windows([(int(strip.winId()), src[0], src[1], w, h)])
         self._job = {"hwnd": hwnd, "src": src, "raw": src, "dst": dst, "effect": effect,
@@ -492,15 +494,19 @@ class Animator(QObject):
         ov.set_image(pix)
         ov.job, ov.scale = job, k
         ov.t = 1.0 if job["reverse"] else 0.0
+        self._place_overlay(src, dst, k)
+        ov.repaint()                              # frame pertama, baru pengambil disimpan
+        self._park_strip()
+        job["t0"] = time.monotonic()
+        self._timer.start()
+
+    def _place_overlay(self, src: Rect, dst: Rect, k: float):
+        ov = self._overlay
         left, top = min(src[0], dst[0]), min(src[1], dst[1])
         right, bottom = max(src[2], dst[2]), max(src[3], dst[3]) + 2
         ov.origin = (left, top)
         ov.setGeometry(QRect(round(left / k), round(top / k), round((right - left) / k) + 1,
                              round((bottom - top) / k) + 1))
-        ov.repaint()                              # frame pertama, baru pengambil disimpan
-        self._park_strip()
-        job["t0"] = time.monotonic()
-        self._timer.start()
 
     def _frame(self):
         job = self._job
@@ -530,7 +536,36 @@ class Animator(QObject):
             ov.t = 0.0
             ov.repaint()
         self._call_done(job)
+        self._match_restored(job)
         QTimer.singleShot(RESTORE_HOLD_MS, lambda: self._end_hold(seq))
+
+    def _match_restored(self, job: dict):
+        """Jendela asli sudah dipulihkan (ShowWindow selesai): kalau tempatnya beda dengan
+        gambar yang ditahan, gambar dipindah ke sana (tidak ada loncatan) dan simpanan
+        diperbaiki untuk berikutnya. Bedanya dicatat di log."""
+        hwnd = job["hwnd"]
+        try:
+            if winapi.is_minimized(hwnd):
+                return
+            outer = winapi.window_rect(hwnd)
+            if outer[2] - outer[0] < 40 or outer[3] - outer[1] < 40:
+                return
+            raw, tidy = job["raw"], job["src"]
+            actual = tuple(o + (t - r) for o, t, r in zip(outer, tidy, raw))
+            if max(abs(a - b) for a, b in zip(actual, tidy)) <= 2:
+                return
+            log.info("jendela dipulihkan di %s, gambar animasi di %s (simpanan: %s)",
+                     actual, tidy, raw)
+            job["src"], job["raw"] = actual, outer
+            item = self._cache.get(hwnd)
+            if item is not None:
+                self._cache[hwnd] = (item[0], actual, outer, item[3])
+            ov = self._overlay
+            if ov is not None and ov.job is job:
+                self._place_overlay(actual, job["dst"], ov.scale)
+                ov.repaint()
+        except Exception:
+            log.exception("mencocokkan jendela yang dipulihkan gagal")
 
     def _end_hold(self, seq: int):
         job = self._job
@@ -641,11 +676,10 @@ class MinimizeWatcher:
             placed = winapi.restored_rect(hwnd)
             if seen is not None:
                 src, visible = seen
-                if placed is not None and placed != src:
-                    log.info("posisi jendela %s beda dengan posisi normalnya %s (mis. di-snap); "
-                             "dipakai posisi sebenarnya", src, placed)
             else:
                 src, visible = placed, None
+            log.info("minimalkan (%s): posisi %s dari %s, terlihat %s, normal %s", effect, src,
+                     "GETMINRECT" if seen is not None else "posisi normal", visible, placed)
             if src is None:
                 return
             self.animator.start(hwnd, src, dst, effect, visible)

@@ -40,6 +40,9 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   "normal" GetWindowPlacement yang salah untuk jendela yang di-snap. Tepi tak terlihat
   jendela dibuang berdasarkan kotak terlihat dari DWM, bukan tebakan warna gelap (tema gelap
   seperti Telegram tidak ikut terpotong).
+- Kalau jendela ternyata dipulihkan di tempat lain dari gambar animasinya, gambar yang
+  ditahan di akhir langsung dipindah ke jendela asli dan simpanannya diperbaiki. Posisi tiap
+  animasi dicatat di log untuk pemeriksaan.
 - Animasi lebih halus: gambar jendela diambil sekali, lalu digambar di satu kanvas tembus
   pandang yang mengikuti refresh layar (DwmFlush). Genie digambar per baris layar di posisi
   pecahan dengan tepi halus, dan bagian yang tergencet memakai salinan gambar yang sudah

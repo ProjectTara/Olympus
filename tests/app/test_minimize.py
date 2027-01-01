@@ -253,3 +253,23 @@ def test_visible_insets_from_dwm_bounds():
     assert visible_insets(outer, vis, (974, 1046)) == (7, 7, 7, 7)
     assert visible_insets(outer, None, (974, 1046)) is None
     assert visible_insets(outer, (900, 0, 1920, 1032), (974, 1046)) is None   # tidak masuk akal
+
+
+def test_restore_end_moves_held_frame_to_real_window(qapp_min, monkeypatch):
+    """Jendela asli ternyata dipulihkan di tempat lain: gambar yang ditahan ikut pindah ke
+    sana dan simpanan diperbaiki (tanpa loncatan berikutnya)."""
+    from PySide6.QtGui import QColor, QPixmap
+    from olympus.shell import minimize, winapi
+    _fake_windows(monkeypatch)
+    monkeypatch.setattr(winapi, "is_minimized", lambda h: False)
+    monkeypatch.setattr(winapi, "window_rect", lambda h: (350, 40, 650, 440))
+    an = minimize.Animator()
+    pix = QPixmap(300, 400)
+    pix.fill(QColor("#3070c0"))
+    an._remember(7, pix, (407, 50, 693, 443), (400, 50, 700, 450))   # tepi tak terlihat 7 px
+    calls = []
+    assert an.start_restore(7, DST, "scale", lambda: calls.append(1))
+    _wait(qapp_min, lambda: calls)
+    assert an._job["src"] == (357, 40, 643, 433)
+    assert an._cache[7][1:3] == ((357, 40, 643, 433), (350, 40, 650, 440))
+    an.close()
