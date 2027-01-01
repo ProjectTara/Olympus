@@ -44,6 +44,7 @@ OFFSCREEN = -32000         # jendela animasi menunggu di luar layar (tetap tampi
 CACHE_MAX = 4              # gambar jendela yang disimpan untuk animasi buka kembali
 CACHE_AGE_S = 30 * 60      # gambar lebih tua dari ini tidak dipakai (isi jendela sudah berubah)
 RESTORE_HOLD_MS = 80       # frame terakhir ditahan sampai jendela asli tampil
+PARK_DELAY_MS = 60         # kanvas dikosongkan dulu di tempat, baru dipindah keluar layar
 MIP_LEVELS = 4             # gambar 1, 1/2, 1/4, 1/8
 MAX_ROWS = 520             # baris Genie per frame (lebih tinggi = baris 2 px)
 SEEN_FRESH_S = 3.0         # posisi yang dicatat saat GETMINRECT berlaku selama ini
@@ -317,13 +318,17 @@ class _Overlay(QWidget):
         self.scale = 1.0                        # piksel fisik per piksel Qt
 
     def paintEvent(self, _e):
-        job, pix = self.job, self.pix
-        if job is None or pix is None:
-            return
         from PySide6.QtCore import QRectF
         from PySide6.QtGui import QPainter
-        mips = self.mips or [pix]
+        job, pix = self.job, self.pix
         p = QPainter(self)
+        p.setCompositionMode(QPainter.CompositionMode_Source)
+        p.fillRect(self.rect(), Qt.transparent)       # selalu bersih, juga saat dikosongkan
+        p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        if job is None or pix is None:
+            p.end()
+            return
+        mips = self.mips or [pix]
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         p.setRenderHint(QPainter.Antialiasing)      # tepi di posisi pecahan digambar halus
         ox, oy, k = self.origin[0], self.origin[1], self.scale
@@ -603,12 +608,21 @@ class Animator(QObject):
         job, self._job = self._job, None
         ov = self._overlay
         if ov is not None and ov.job is not None:
+            # Kosongkan DI TEMPAT dulu, baru dipindah keluar layar sesudah DWM menampilkan
+            # kanvas kosong itu. Memindah/mengecilkan kanvas yang masih berisi gambar jendela
+            # membuat gambar itu sempat tampil bergeser satu frame (jendela terlihat dobel).
             ov.job = None
-            ov.set_image(None)
-            ov.setGeometry(QRect(OFFSCREEN, OFFSCREEN, 1, 1))
             ov.repaint()
+            QTimer.singleShot(PARK_DELAY_MS, self._park_overlay)
         if job is not None:
             self._call_done(job)                  # buka kembali yang dihentikan: tetap dipulihkan
+
+    def _park_overlay(self):
+        ov = self._overlay
+        if ov is None or self._job is not None:      # animasi baru sudah memakainya
+            return
+        ov.set_image(None)
+        ov.setGeometry(QRect(OFFSCREEN, OFFSCREEN, 1, 1))
 
     def close(self):
         self.stop()

@@ -47,6 +47,9 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   yang terlihat (tanpa bingkai tak terlihat, mis. 510x908 untuk jendela 524x915), dulu
   ditarik ke kotak luar lalu dipotong, jadi isinya bergeser dan memendek. Sekarang diambil
   1:1 di posisi bagian terlihat.
+- Tidak ada lagi salinan jendela yang sempat muncul di samping jendela asli tepat di akhir
+  buka kembali: kanvas animasi dikosongkan di tempat dulu, baru dipindah keluar layar
+  (dulu dipindah/dikecilkan selagi masih berisi gambar jendela).
 - Animasi lebih halus: gambar jendela diambil sekali, lalu digambar di satu kanvas tembus
   pandang yang mengikuti refresh layar (DwmFlush). Genie digambar per baris layar di posisi
   pecahan dengan tepi halus, dan bagian yang tergencet memakai salinan gambar yang sudah

@@ -276,3 +276,24 @@ def test_restore_end_moves_held_frame_to_real_window(qapp_min, monkeypatch):
     assert an._job["src"] == (357, 40, 643, 433)
     assert an._cache[7][1:3] == ((357, 40, 643, 433), (350, 40, 650, 440))
     an.close()
+
+
+def test_overlay_cleared_in_place_before_parking(qapp_min, monkeypatch):
+    """Kanvas berisi gambar jendela yang langsung dipindah/dikecilkan sempat tampil bergeser
+    satu frame (dobel di akhir buka kembali). Dikosongkan di tempat dulu, baru diparkir."""
+    from PySide6.QtGui import QColor, QPixmap
+    from olympus.shell import minimize
+    _fake_windows(monkeypatch)
+    an = minimize.Animator()
+    pix = QPixmap(300, 400)
+    pix.fill(QColor("#3070c0"))
+    an._remember(7, pix, (400, 50, 700, 450), (400, 50, 700, 450))
+    assert an.start_restore(7, DST, "scale", lambda: None)
+    geo = an._overlay.geometry()
+    an.stop()
+    assert an._overlay.job is None and an._overlay.geometry() == geo     # kosong, di tempat
+    img = an._overlay.grab().toImage()
+    assert img.pixelColor(img.width() // 2, img.height() // 3).alpha() == 0
+    _wait(qapp_min, lambda: an._overlay.geometry().x() == minimize.OFFSCREEN, 1000)
+    assert an._overlay.geometry().x() == minimize.OFFSCREEN
+    an.close()
