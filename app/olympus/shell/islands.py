@@ -890,6 +890,9 @@ class IslandsWindow(QWidget):
                     info = winapi.SHELLHOOKINFO.from_address(int(msg.lParam))
                     rect = self.min_rect(int(info.hwnd or 0))
                     if rect is not None:
+                        from . import minimize          # posisi sebenarnya, sebelum dipindah
+                        minimize.note_rect(int(info.hwnd or 0))
+                    if rect is not None:
                         info.rc = winapi.wt.RECT(*rect)
                         return True, 1
                     return False, 0

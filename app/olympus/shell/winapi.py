@@ -514,6 +514,18 @@ def window_rect(hwnd: int) -> tuple[int, int, int, int]:
     return (rc.left, rc.top, rc.right, rc.bottom)
 
 
+def visible_rect(hwnd: int) -> tuple[int, int, int, int] | None:
+    """Kotak jendela yang terlihat (tanpa bingkai tak terlihat Windows 10/11), piksel fisik."""
+    if not IS_WINDOWS or not hwnd:
+        return None
+    DWMWA_EXTENDED_FRAME_BOUNDS = 9
+    rc = wt.RECT()
+    if _DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(rc),
+                              ctypes.sizeof(rc)) != 0:
+        return None
+    return (rc.left, rc.top, rc.right, rc.bottom)
+
+
 def monitor_rect(hwnd: int) -> tuple[int, int, int, int]:
     """Area kerja monitor tempat jendela berada (piksel fisik)."""
     if not IS_WINDOWS or not hwnd:

@@ -46,6 +46,32 @@ CACHE_AGE_S = 30 * 60      # gambar lebih tua dari ini tidak dipakai (isi jendel
 RESTORE_HOLD_MS = 80       # frame terakhir ditahan sampai jendela asli tampil
 MIP_LEVELS = 4             # gambar 1, 1/2, 1/4, 1/8
 MAX_ROWS = 520             # baris Genie per frame (lebih tinggi = baris 2 px)
+SEEN_FRESH_S = 3.0         # posisi yang dicatat saat GETMINRECT berlaku selama ini
+
+# Posisi jendela yang sebenarnya, dicatat saat Windows bertanya ke mana animasi minimalkan
+# (HSHELL_GETMINRECT, dikirim sebelum jendela dipindah keluar layar). GetWindowPlacement
+# memberi posisi "normal", yang SALAH untuk jendela yang di-snap: jendelanya kembali ke
+# posisi snap, bukan ke posisi normal itu.
+_seen: dict[int, tuple[Rect, Rect | None, float]] = {}
+
+
+def note_rect(hwnd: int):
+    """Dipanggil pulau taskbar saat HSHELL_GETMINRECT: catat kotak luar + kotak terlihat."""
+    if not winapi.IS_WINDOWS or not hwnd or winapi.is_minimized(hwnd):
+        return
+    outer = winapi.window_rect(hwnd)
+    if outer[2] - outer[0] < 40 or outer[3] - outer[1] < 40 or outer[0] <= -30000:
+        return
+    _seen[hwnd] = (outer, winapi.visible_rect(hwnd), time.monotonic())
+    for h in [h for h, v in _seen.items() if time.monotonic() - v[2] > 60]:
+        _seen.pop(h, None)
+
+
+def seen_rect(hwnd: int) -> tuple[Rect, Rect | None] | None:
+    item = _seen.pop(hwnd, None)
+    if item is None or time.monotonic() - item[2] > SEEN_FRESH_S:
+        return None
+    return item[0], item[1]
 
 Rect = tuple[int, int, int, int]            # (left, top, right, bottom), piksel fisik
 
@@ -209,12 +235,28 @@ def black_margins(img, limit: int = 16) -> tuple[int, int, int, int]:
     return left, top, right, bottom
 
 
-def tidy_capture(pix, src: Rect):
-    """Buang tepi hitam, bulatkan sudut (Windows 11, 8 px). Mengembalikan (pixmap, src baru)."""
+def visible_insets(outer: Rect, visible: Rect | None, size: tuple[int, int]):
+    """Tepi tak terlihat (kiri, atas, kanan, bawah) dalam piksel gambar; None = tidak masuk
+    akal (pakai tebakan tepi hitam)."""
+    if visible is None:
+        return None
+    w, h = outer[2] - outer[0], outer[3] - outer[1]
+    if w <= 0 or h <= 0:
+        return None
+    ins = (visible[0] - outer[0], visible[1] - outer[1], outer[2] - visible[2], outer[3] - visible[3])
+    if any(v < 0 or v > 40 for v in ins):
+        return None
+    kx, ky = size[0] / w, size[1] / h
+    return (round(ins[0] * kx), round(ins[1] * ky), round(ins[2] * kx), round(ins[3] * ky))
+
+
+def tidy_capture(pix, src: Rect, insets=None):
+    """Buang tepi tak terlihat, bulatkan sudut (Windows 11, 8 px). Mengembalikan (pixmap,
+    src baru). `insets` dari kotak terlihat DWM; tanpa itu ditebak dari tepi hitam."""
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QImage, QPainter, QPainterPath, QPixmap
     img = pix.toImage()
-    l, t, r, b = black_margins(img)
+    l, t, r, b = insets if insets is not None else black_margins(img)
     w, h = img.width() - l - r, img.height() - t - b
     if w < 8 or h < 8:
         return pix, src
@@ -349,7 +391,8 @@ class Animator(QObject):
             self._overlay.show()
 
     # ------------------------------------------------------------ minimalkan
-    def start(self, hwnd: int, src: Rect, dst: Rect, effect: str) -> bool:
+    def start(self, hwnd: int, src: Rect, dst: Rect, effect: str,
+              visible: Rect | None = None) -> bool:
         if effect not in DURATION_MS or not winapi.IS_WINDOWS:
             return False
         if src[2] - src[0] < 40 or src[3] - src[1] < 40:
@@ -367,7 +410,8 @@ class Animator(QObject):
         strip.thumb.place((0, 0, w, h), (0, 0, sw, sh))
         winapi.move_windows([(int(strip.winId()), src[0], src[1], w, h)])
         self._job = {"hwnd": hwnd, "src": src, "raw": src, "dst": dst, "effect": effect,
-                     "ms": DURATION_MS[effect], "reverse": False, "done": None}
+                     "ms": DURATION_MS[effect], "reverse": False, "done": None,
+                     "visible": visible}
         # Ambil gambarnya setelah DWM menggambar thumbnail itu di layar.
         QTimer.singleShot(0, self._capture)
         return True
@@ -395,7 +439,8 @@ class Animator(QObject):
             log.info("gambar jendela tidak bisa diambil; animasi dilewati")
             self.stop()
             return
-        pix, src = tidy_capture(pix, src)
+        ins = visible_insets(src, job.get("visible"), (pix.width(), pix.height()))
+        pix, src = tidy_capture(pix, src, ins)
         job["src"] = src
         self._remember(job["hwnd"], pix, src, job["raw"])
         self._run(job, pix, k)
@@ -410,10 +455,10 @@ class Animator(QObject):
         self._cache.pop(hwnd, None)
 
     # ------------------------------------------------------------ buka kembali
-    def start_restore(self, hwnd: int, src: Rect, dst: Rect, effect: str, done) -> bool:
-        """Animasi dibalik dari ikon ke jendela, lalu `done()`. False = tidak ada animasi
-        (panggil `done` sendiri): gambar simpanan tidak ada, terlalu tua, atau ukuran jendelanya
-        sudah berubah."""
+    def start_restore(self, hwnd: int, dst: Rect, effect: str, done) -> bool:
+        """Animasi dibalik dari ikon ke tempat jendela diminimalkan (jendela kembali ke sana,
+        juga yang di-snap), lalu `done()`. False = tidak ada animasi (panggil `done` sendiri):
+        gambar simpanan tidak ada atau terlalu tua."""
         if effect not in DURATION_MS or not winapi.IS_WINDOWS:
             return False
         job = self._job
@@ -426,15 +471,10 @@ class Animator(QObject):
         if time.monotonic() - when > CACHE_AGE_S:
             self.forget(hwnd)
             return False
-        if (src[2] - src[0], src[3] - src[1]) != (raw[2] - raw[0], raw[3] - raw[1]):
-            self.forget(hwnd)                     # ukurannya berubah: gambar lama akan penyok
-            return False
-        dx, dy = src[0] - raw[0], src[1] - raw[1]  # jendela dipindah tanpa diubah ukurannya
-        tidy = (tidy[0] + dx, tidy[1] + dy, tidy[2] + dx, tidy[3] + dy)
         self.stop()
         self.prewarm()
         _screen, k = self._screen_scale(tidy)
-        job = {"hwnd": hwnd, "src": tidy, "raw": src, "dst": dst, "effect": effect,
+        job = {"hwnd": hwnd, "src": tidy, "raw": raw, "dst": dst, "effect": effect,
                "ms": DURATION_MS[effect], "reverse": True, "done": done}
         self._job = job
         self._run(job, pix, k)
@@ -595,10 +635,20 @@ class MinimizeWatcher:
             if winapi.window_pid(hwnd) == self._own_pid:
                 return
             dst = self.target(hwnd)
-            src = winapi.restored_rect(hwnd)
-            if dst is None or src is None:
+            if dst is None:
                 return
-            self.animator.start(hwnd, src, dst, effect)
+            seen = seen_rect(hwnd)
+            placed = winapi.restored_rect(hwnd)
+            if seen is not None:
+                src, visible = seen
+                if placed is not None and placed != src:
+                    log.info("posisi jendela %s beda dengan posisi normalnya %s (mis. di-snap); "
+                             "dipakai posisi sebenarnya", src, placed)
+            else:
+                src, visible = placed, None
+            if src is None:
+                return
+            self.animator.start(hwnd, src, dst, effect, visible)
         except Exception:
             log.exception("animasi minimalkan gagal")
 
@@ -613,11 +663,9 @@ class MinimizeWatcher:
             if not winapi.is_minimized(hwnd):
                 return False
             dst = self.target(hwnd)
-            src = winapi.restored_rect(hwnd)
-            if dst is None or src is None:
+            if dst is None:
                 return False
-            return self.animator.start_restore(hwnd, src, dst, effect,
-                                               lambda: winapi.activate(hwnd))
+            return self.animator.start_restore(hwnd, dst, effect, lambda: winapi.activate(hwnd))
         except Exception:
             log.exception("animasi buka kembali gagal")
             return False

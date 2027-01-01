@@ -123,15 +123,18 @@ def test_restore_plays_reverse_then_restores_window(qapp_min, monkeypatch):
     src = (400, 50, 700, 450)
     an._remember(7, pix, (402, 50, 698, 448), src)
     calls = []
-    assert an.start_restore(7, src, DST, "scale", lambda: calls.append(1))
+    assert an.start_restore(7, DST, "scale", lambda: calls.append(1))
     assert an.running and an._overlay.t == 1.0                         # mulai dari ikon
-    assert an.start_restore(7, src, DST, "scale", lambda: calls.append(2))   # klik kedua: abaikan
+    assert an._job["src"] == (402, 50, 698, 448)                       # tempat saat diminimalkan
+    assert an.start_restore(7, DST, "scale", lambda: calls.append(2))   # klik kedua: abaikan
     _wait(qapp_min, lambda: calls)
     assert calls == [1]                                                # dipulihkan sekali, di akhir
     _wait(qapp_min, lambda: not an.running)
     assert not an.running and an._overlay.job is None                  # kanvas disimpan lagi
-    # ukuran jendela berubah: tanpa animasi, gambar lama dibuang
-    assert not an.start_restore(7, (400, 50, 900, 450), DST, "scale", lambda: None)
+    # gambar terlalu tua: tanpa animasi, gambar dibuang
+    pix2, tidy, raw, _when = an._cache[7]
+    an._cache[7] = (pix2, tidy, raw, -1e9)
+    assert not an.start_restore(7, DST, "scale", lambda: None)
     assert 7 not in an._cache
     an.close()
 
@@ -146,11 +149,10 @@ def test_restore_interrupted_still_restores(qapp_min, monkeypatch):
     src = (400, 50, 700, 450)
     an._remember(9, pix, src, src)
     calls = []
-    assert an.start_restore(9, (420, 60, 720, 460), DST, "genie", lambda: calls.append(1))
-    assert an._job["src"] == (420, 60, 720, 460)                       # jendela dipindah: ikut
+    assert an.start_restore(9, DST, "genie", lambda: calls.append(1))
     an.stop()                                                          # mis. jendela lain diminimalkan
     assert calls == [1]
-    assert not an.start_restore(5, src, DST, "genie", lambda: None)    # tanpa gambar simpanan
+    assert not an.start_restore(5, DST, "genie", lambda: None)         # tanpa gambar simpanan
     an.close()
 
 
@@ -227,3 +229,27 @@ def test_native_animation_restores_saved_choice_not_leftover(monkeypatch):
     na.apply(True)
     na.release()
     assert st["now"] is False
+
+
+def test_seen_rect_beats_normal_position(monkeypatch):
+    """Jendela di-snap: GetWindowPlacement memberi posisi normal yang salah. Posisi yang dicatat
+    saat GETMINRECT (jendela masih di tempatnya) yang dipakai, lalu dibuang."""
+    from olympus.shell import minimize, winapi
+    monkeypatch.setattr(winapi, "IS_WINDOWS", True)
+    monkeypatch.setattr(winapi, "is_minimized", lambda h: False)
+    monkeypatch.setattr(winapi, "window_rect", lambda h: (953, -7, 1927, 1039))
+    monkeypatch.setattr(winapi, "visible_rect", lambda h: (960, 0, 1920, 1032))
+    minimize.note_rect(42)
+    assert minimize.seen_rect(42) == ((953, -7, 1927, 1039), (960, 0, 1920, 1032))
+    assert minimize.seen_rect(42) is None                      # sekali pakai
+    monkeypatch.setattr(winapi, "is_minimized", lambda h: True)
+    minimize.note_rect(43)                                     # sudah diminimalkan: tidak dicatat
+    assert minimize.seen_rect(43) is None
+
+
+def test_visible_insets_from_dwm_bounds():
+    from olympus.shell.minimize import visible_insets
+    outer, vis = (953, -7, 1927, 1039), (960, 0, 1920, 1032)
+    assert visible_insets(outer, vis, (974, 1046)) == (7, 7, 7, 7)
+    assert visible_insets(outer, None, (974, 1046)) is None
+    assert visible_insets(outer, (900, 0, 1920, 1032), (974, 1046)) is None   # tidak masuk akal

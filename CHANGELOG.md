@@ -35,6 +35,11 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   jadi dimatikan selama taskbar Olympus memakai Scale atau Genie. Hanya untuk sesi ini;
   pilihan pengguna di Windows tidak diubah dan dikembalikan saat Olympus keluar atau saat
   memilih "Bawaan Windows". Selama itu animasi maksimalkan bawaan Windows juga tidak jalan.
+- Akhir buka kembali tidak lagi "meloncat": animasi memakai posisi jendela yang sebenarnya,
+  dicatat saat Windows menanyakan tujuan animasi (jendela masih di tempatnya), bukan posisi
+  "normal" GetWindowPlacement yang salah untuk jendela yang di-snap. Tepi tak terlihat
+  jendela dibuang berdasarkan kotak terlihat dari DWM, bukan tebakan warna gelap (tema gelap
+  seperti Telegram tidak ikut terpotong).
 - Animasi lebih halus: gambar jendela diambil sekali, lalu digambar di satu kanvas tembus
   pandang yang mengikuti refresh layar (DwmFlush). Genie digambar per baris layar di posisi
   pecahan dengan tepi halus, dan bagian yang tergencet memakai salinan gambar yang sudah
