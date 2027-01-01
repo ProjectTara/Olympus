@@ -5,6 +5,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
 
 ## [Belum dirilis]
 
+## [1.1.5] - 2027-01-02
+
 ### Diubah (rapikan tampilan)
 - Pusat Kontrol: ikon garis menggantikan emoji (speaker, kecerahan, pengaturan); ubin Wi-Fi,
   VPN, Bluetooth, Mode fokus berikon dengan judul tebal dan status redup; tinggi panel menyusut
@@ -41,8 +43,8 @@ Versi mengikuti tag `vMAJOR.MINOR.PATCH`.
   jendela dibuang berdasarkan kotak terlihat dari DWM, bukan tebakan warna gelap (tema gelap
   seperti Telegram tidak ikut terpotong).
 - Kalau jendela ternyata dipulihkan di tempat lain dari gambar animasinya, gambar yang
-  ditahan di akhir langsung dipindah ke jendela asli dan simpanannya diperbaiki. Posisi tiap
-  animasi dicatat di log untuk pemeriksaan.
+  ditahan di akhir langsung dipindah ke jendela asli dan simpanannya diperbaiki (dicatat di
+  log).
 - Gambar jendela untuk animasi tidak lagi diregangkan: gambar DWM berukuran bagian jendela
   yang terlihat (tanpa bingkai tak terlihat, mis. 510x908 untuk jendela 524x915), dulu
   ditarik ke kotak luar lalu dipotong, jadi isinya bergeser dan memendek. Sekarang diambil

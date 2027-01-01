@@ -699,7 +699,7 @@ class MinimizeWatcher:
                 src, visible = seen
             else:
                 src, visible = placed, None
-            log.info("minimalkan (%s): posisi %s dari %s, terlihat %s, normal %s", effect, src,
+            log.debug("minimalkan (%s): posisi %s dari %s, terlihat %s, normal %s", effect, src,
                      "GETMINRECT" if seen is not None else "posisi normal", visible, placed)
             if src is None:
                 return
